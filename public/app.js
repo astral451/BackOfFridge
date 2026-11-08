@@ -2362,6 +2362,12 @@
     document.getElementById('itemForm').hidden = true;
     document.getElementById('tripView').hidden = false;
     document.getElementById('sheetTitle').textContent = 'This trip';
+    // Don't show the last copy (it may be minutes old) while the fresh one loads.
+    document.getElementById('tripList').textContent = '';
+    document.getElementById('tripTodoList').textContent = '';
+    document.getElementById('tripTodo').hidden = true;
+    document.getElementById('tripGotHead').hidden = true;
+    document.getElementById('tripEmpty').hidden = true;
     lastTripJSON = '';
     readTrip();
     clearInterval(tripPoll);
