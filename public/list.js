@@ -20,7 +20,8 @@
 
   function apiFetch(path, opts) {
     opts = opts || {};
-    opts.headers = Object.assign({}, opts.headers, { 'Content-Type': 'application/json' });
+    // JSON unless the caller says otherwise (a barcode photo sends its own type).
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers);
     return fetch('/api' + path, opts).then(function (res) {
       if (res.status === 401) {
         redirectToLogin();
@@ -202,6 +203,65 @@
     });
   }
 
+  // Suggestions from what the household has bought, as you type. Picking
+  // one carries its barcode, so scanning it in the store ticks it off.
+  var picked = null;
+  function onListNow(p) {
+    var rows = current && current.list ? current.list.entries : [];
+    return rows.some(function (r) {
+      return (p.barcode && r.barcode === p.barcode) || r.name.trim().toLowerCase() === p.name.toLowerCase();
+    });
+  }
+  NameSuggest.attach(document.getElementById('addName'), {
+    onPick: function (p) {
+      picked = p;
+      document.getElementById('addQty').focus();
+    },
+    note: function (p) { return onListNow(p) ? 'already on the list' : ''; },
+  });
+
+  function say(text, kind) {
+    var m = document.getElementById('listMsg');
+    m.textContent = text;
+    m.className = 'list-msg' + (kind ? ' ' + kind : '');
+    m.hidden = !text;
+  }
+
+  // Scan a barcode to add it: usually something already in the house
+  // (bought before), so it goes straight on the list. One Open Food Facts
+  // knows but the household hasn't bought fills the box to check first.
+  document.getElementById('scanAddBtn').addEventListener('click', function () {
+    document.getElementById('listScanFile').click();
+  });
+  document.getElementById('listScanFile').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    say('Reading barcode…');
+    apiFetch('/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    }).then(function (r) {
+      if (!r.barcode) { say('That isn\'t a product barcode. Try again, or type the name.', 'error'); return; }
+      var p = r.product;
+      if (p && p.source === 'local') {
+        return apiFetch('/trips/list/entries', {
+          method: 'POST',
+          body: JSON.stringify({ name: p.name, barcode: r.barcode, source: 'manual' }),
+        }).then(function (entry) {
+          say(entry.added ? 'Added ' + p.name + '.' : p.name + ' is already on the list.', 'found');
+          return load();
+        });
+      }
+      picked = { name: p ? p.name : '', barcode: r.barcode };
+      document.getElementById('addName').value = p ? p.name : '';
+      document.getElementById('addName').focus();
+      say(p ? 'Found on Open Food Facts. Check the name, then Add.'
+        : 'New barcode. Type the name and Add; it\'ll be remembered.');
+    }).catch(function (err) { say(err.message, 'error'); });
+  });
+
   document.getElementById('addForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var name = document.getElementById('addName').value.trim();
@@ -209,6 +269,10 @@
     var qtyRaw = document.getElementById('addQty').value.trim();
     var m = qtyRaw.match(/^(\d+(?:\.\d+)?)?\s*(.*)$/);
     var body = { name: name, source: 'manual' };
+    // Picked from the suggestions (or scanned): keep its barcode.
+    if (picked && picked.barcode && picked.name.toLowerCase() === name.toLowerCase()) body.barcode = picked.barcode;
+    picked = null;
+    say('');
     if (m && m[1]) body.quantity = parseFloat(m[1]);
     if (m && m[2]) body.unit = m[2].trim();
     addEntry(body).then(function () {

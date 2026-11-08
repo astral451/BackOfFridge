@@ -1163,3 +1163,36 @@ a.trip-row { text-decoration: none; }
   font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
 }
 .same-as-yes { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- name suggestions while typing (suggest.js) ---------- */
+.suggest-box {
+  list-style: none; margin: -4px 0 0; padding: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px -12px var(--shadow);
+}
+.suggest-box[hidden] { display: none; }
+.suggest-row {
+  width: 100%; min-height: 48px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 6px 10px;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.suggest-row:hover, .suggest-row:focus-visible { background: var(--surface-2); }
+.suggest-name { font-weight: 600; }
+.suggest-detail { font-size: 0.8rem; color: var(--muted); }
+.list-add { flex-wrap: nowrap; }
+.scan-add-btn {
+  flex: 0 0 auto; width: 44px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--accent); cursor: pointer;
+}
+.list-add .scan-add-btn { background: var(--surface); color: var(--accent); padding: 0; }
+.list-msg { margin: -6px 0 0; font-size: 0.85rem; color: var(--muted); }
+.list-msg.found { color: var(--text); }
+.list-msg.error { color: var(--danger-text); }

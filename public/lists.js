@@ -180,13 +180,20 @@
 
   // Someone at home remembers something: it goes on the trip going now,
   // under "Still to get" on the shopper's phone.
+  var pickedForTrip = null;
+  NameSuggest.attach(document.getElementById('addTripName'), {
+    onPick: function (p) { pickedForTrip = p; },
+  });
   document.getElementById('addTripForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var input = document.getElementById('addTripName');
     var name = input.value.trim();
     if (!name || !data || !data.active) return;
+    var body = { name: name };
+    if (pickedForTrip && pickedForTrip.barcode && pickedForTrip.name.toLowerCase() === name.toLowerCase()) body.barcode = pickedForTrip.barcode;
+    pickedForTrip = null;
     apiFetch('/trips/' + encodeURIComponent(data.active.id) + '/entries', {
-      method: 'POST', body: JSON.stringify({ name: name }),
+      method: 'POST', body: JSON.stringify(body),
     }).then(function (entry) {
       input.value = '';
       if (!entry.added) alert('"' + name + '" is already on this trip.');

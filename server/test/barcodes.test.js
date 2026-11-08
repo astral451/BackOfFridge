@@ -345,3 +345,22 @@ test('a lookup answered by Open Food Facts carries the parsed unit and count', a
   assert.strictEqual(melon.source, 'local', 'linked earlier: the household\'s own unit wins');
   assert.deepStrictEqual([melon.unit, melon.purchase_quantity], ['cans', 12]);
 });
+
+test('product names for suggestions: one per product, latest name, stock, most bought first', async () => {
+  const H = { 'x-test-household': '2' };
+  const add = (body) => call('POST', '/api/items', body, H);
+  await add({ name: 'oat milk', quantity: 1, unit: 'carton' });
+  await add({ name: 'Oat Milk ', quantity: 2, unit: 'carton' });          // same product by name
+  const used = (await add({ name: 'Coke', quantity: 12, barcode: '5449000000996' })).body;
+  await call('POST', `/api/items/${used.id}/consume`, { quantity: 12 }, H);
+  await add({ name: 'Coca-Cola 12 pack', quantity: 12, barcode: '5449000000996' }); // same barcode, new name
+  await add({ name: 'Coca-Cola 12 pack', quantity: 12, barcode: '5449000000996' });
+  const mine = ['Coca-Cola 12 pack', 'Oat Milk'];
+  const names = (await call('GET', '/api/product-names', undefined, H)).body.filter((n) => mine.includes(n.name));
+  assert.deepStrictEqual(names.map((n) => [n.name, n.barcode, n.in_stock, n.bought]), [
+    ['Coca-Cola 12 pack', '5449000000996', 24, 3],
+    ['Oat Milk', null, 3, 2],
+  ]);
+  // Household 1's things aren't here.
+  assert.ok(!(await call('GET', '/api/product-names', undefined, { 'x-test-household': '1' })).body.some((n) => n.name === 'Oat Milk'));
+});
