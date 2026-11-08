@@ -20,7 +20,9 @@
 
   function apiFetch(path, opts) {
     opts = opts || {};
-    opts.headers = Object.assign({}, opts.headers, { 'Content-Type': 'application/json' });
+    // JSON unless the caller says otherwise (the barcode photo upload sends
+    // the image's own type).
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers);
     return fetch('/api' + path, opts).then(function (res) {
       if (res.status === 401) {
         redirectToLogin();
@@ -38,6 +40,8 @@
     });
   }
 
+  var myName = null;
+
   function loadWhoAmI() {
     fetch('/api/auth/me').then(function (res) {
       if (!res.ok) {
@@ -47,7 +51,10 @@
       return res.json();
     }).then(function (me) {
       if (!me || redirectIfNoHousehold(me)) return;
+      myName = me.username;
       document.getElementById('whoami').textContent = 'Signed in as ' + me.username;
+      renderShoppingNow();
+      loadCurrentTrip().catch(function () {});
     });
   }
 
@@ -82,9 +89,15 @@
 
   function openSheet() {
     document.getElementById('itemSheet').hidden = false;
+    hideTripView();
+    document.body.classList.add('sheet-open');
+    // The tiles can only be scrolled once they're laid out.
+    requestAnimationFrame(scrollToSelectedTile);
   }
   function closeSheet() {
     document.getElementById('itemSheet').hidden = true;
+    hideTripView();
+    document.body.classList.remove('sheet-open');
   }
   function expandMoreFields() {
     document.getElementById('moreFields').hidden = false;
@@ -99,11 +112,11 @@
     setAddMode();
     document.getElementById('f-name').value = (item.name || '').trim();
     document.getElementById('f-category').value = item.category;
-    document.getElementById('f-location-select').value = item.location;
-    document.getElementById('f-location-new').classList.add('hidden');
+    setFormLocation(item.location);
     document.getElementById('f-tag-select').value = item.tag || '';
     document.getElementById('f-tag-new').classList.add('hidden');
     document.getElementById('f-unit').value = item.unit;
+    syncQtyUnit();
     // The amount originally bought (a 12-pack is 12), not what's left of it
     // now. Falls back to the current quantity for anything that somehow
     // lacks purchased_quantity.
@@ -116,11 +129,10 @@
       showFillField(100);
     }
     document.getElementById('f-purchase').value = new Date().toISOString().slice(0, 10);
-    document.getElementById('f-expiration').value = '';
+    setFormExpiry('');
     document.getElementById('f-notes').value = '';
+    document.getElementById('f-barcode').value = item.barcode || '';
     expandMoreFields();
-    document.getElementById('itemSheet').scrollIntoView({ behavior: 'smooth' });
-    document.getElementById('f-expiration').focus();
   }
 
   // Dictation quirks to normalize before parsing: iOS/Android speech-to-text
@@ -626,20 +638,15 @@
     document.getElementById('f-name').value = parsed.name;
     if (parsed.quantity !== null) document.getElementById('f-quantity').value = parsed.quantity;
     if (parsed.unit) document.getElementById('f-unit').value = parsed.unit;
-    if (parsed.location) {
-      document.getElementById('f-location-select').value = parsed.location;
-      document.getElementById('f-location-new').classList.add('hidden');
-    }
+    syncQtyUnit();
+    if (parsed.location) setFormLocation(parsed.location);
     var touchedMoreFields = false;
     if (parsed.tag) {
       document.getElementById('f-tag-select').value = parsed.tag;
       document.getElementById('f-tag-new').classList.add('hidden');
       touchedMoreFields = true;
     }
-    if (parsed.expiration) {
-      document.getElementById('f-expiration').value = parsed.expiration;
-      touchedMoreFields = true;
-    }
+    if (parsed.expiration) setFormExpiry(parsed.expiration);
     if (parsed.notes) {
       document.getElementById('f-notes').value = parsed.notes;
       touchedMoreFields = true;
@@ -673,8 +680,9 @@
     editingItemId = null;
     formTrackingMode = null;
     document.getElementById('f-fill-wrap').classList.add('hidden');
-    document.querySelector('#itemSheet h2').textContent = 'Log a purchase';
-    document.querySelector('#itemForm .save-btn').textContent = 'Add item';
+    document.getElementById('sheetTitle').textContent = 'Log a purchase';
+    document.querySelector('#itemForm .save-btn').textContent = 'Save';
+    document.getElementById('saveNextBtn').hidden = false;
   }
 
   // Full reset for opening a blank form (the "+" button, and after a
@@ -683,11 +691,21 @@
   function resetItemForm() {
     document.getElementById('itemForm').reset();
     document.getElementById('f-category').value = 'perishable';
-    document.getElementById('f-location-new').classList.add('hidden');
+    setFormExpiry('');
     document.getElementById('f-tag-new').classList.add('hidden');
     document.getElementById('moreFields').hidden = true;
+    setScanStatus('');
+    setProductInfo(null);
+    lastLookedUp = null;
     setDefaultPurchaseDate();
     setAddMode();
+    // A shopping trip mostly goes in one place, so a new item starts where
+    // the last one saved went.
+    var lastLoc = lastLocation();
+    setFormLocation(lastLoc, lastLoc ? 'last item' : null);
+    renderTripCount();
+    loadCurrentTrip().catch(function () {});
+    syncQtyUnit();
   }
 
   // Opens the same purchase sheet used for adding, pre-filled with every
@@ -696,31 +714,36 @@
   // overflow menu - bringing up the full add form (rather than a separate
   // inline editor) means every field is reachable through controls that
   // already work correctly (location/tag pickers, date inputs, etc).
-  function startEdit(item) {
+  function startEdit(item, fromTrip) {
     openSheet();
+    editFromTrip = !!fromTrip;
     editingItemId = item.id;
     formTrackingMode = item.tracking_mode;
 
     document.getElementById('f-name').value = (item.name || '').trim();
     document.getElementById('f-category').value = item.category;
-    document.getElementById('f-location-select').value = item.location;
-    document.getElementById('f-location-new').classList.add('hidden');
+    setFormLocation(item.location);
     document.getElementById('f-tag-select').value = item.tag || '';
     document.getElementById('f-tag-new').classList.add('hidden');
     document.getElementById('f-purchase').value = item.purchase_date || '';
-    document.getElementById('f-expiration').value = item.expiration_date || '';
+    setFormExpiry(item.expiration_date || '');
     document.getElementById('f-notes').value = item.notes || '';
+    document.getElementById('f-barcode').value = item.barcode || '';
+    setScanStatus('');
+    setProductInfo(null);
 
     document.getElementById('f-quantity').value = item.quantity;
     document.getElementById('f-unit').value = item.unit || '';
+    syncQtyUnit();
     if (item.tracking_mode === 'fill_level') {
       showFillField(item.fill_percent != null ? item.fill_percent : 100);
     } else {
       document.getElementById('f-fill-wrap').classList.add('hidden');
     }
 
-    document.querySelector('#itemSheet h2').textContent = 'Edit item';
+    document.getElementById('sheetTitle').textContent = 'Edit item';
     document.querySelector('#itemForm .save-btn').textContent = 'Save changes';
+    document.getElementById('saveNextBtn').hidden = true;
     expandMoreFields();
     document.getElementById('itemSheet').scrollIntoView({ behavior: 'smooth' });
     document.getElementById('f-name').focus();
@@ -941,6 +964,29 @@
   // Builds the "⋯" menu of secondary actions for one row - everything that
   // used to be a row of buttons (throw out/consume/undo/edit/track mode/
   // buy again/delete), now tucked away so the row itself stays compact.
+  // A short message at the bottom of the screen that fades by itself.
+  var toastTimer = null;
+  function showToast(text) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3000);
+  }
+
+  // From an item's menu: onto the household's shopping list (list.html),
+  // under its barcode too, so scanning it in the store ticks it off.
+  function addToShoppingList(item) {
+    apiFetch('/trips/list/entries', {
+      method: 'POST',
+      body: JSON.stringify({ name: item.name, barcode: item.barcode || null, source: 'manual' }),
+    }).then(function (entry) {
+      showToast(entry.added
+        ? 'Added "' + item.name + '" to the shopping list.'
+        : '"' + item.name + '" is already on the shopping list.');
+    }).catch(function (err) { alert(err.message); });
+  }
+
   function buildOverflowMenu(item, row) {
     var menu = document.createElement('div');
     menu.className = 'overflow-menu';
@@ -1010,6 +1056,7 @@
       });
     }
     addAction('Buy again', function () { fillFormFromItem(item); });
+    addAction('Add to shopping list', function () { addToShoppingList(item); });
     addAction('Delete', function () {
       if (confirm('Delete "' + item.name + '"?')) {
         apiFetch('/items/' + item.id, { method: 'DELETE' }).then(refresh);
@@ -1209,7 +1256,12 @@
     addNewOpt.value = '__new__';
     addNewOpt.textContent = '+ Add new location...';
     formSelect.appendChild(addNewOpt);
+    // A location typed for an item that's still open stays selectable.
+    if (currentFormVal && currentFormVal !== '__new__' && locations.indexOf(currentFormVal) === -1) {
+      addLocationOption(currentFormVal);
+    }
     formSelect.value = currentFormVal;
+    renderLocationTiles();
   }
 
   function renderTags(tags) {
@@ -1306,6 +1358,7 @@
       applyFiltersAndRender();
     });
     apiFetch('/stats').then(renderStats);
+    loadCurrentTrip().catch(function () {});
     apiFetch('/locations').then(renderLocations);
     apiFetch('/tags').then(renderTags);
   }
@@ -1326,16 +1379,564 @@
     return select.value;
   }
 
-  document.getElementById('f-location-select').addEventListener('change', function () {
+  // --- Quick entry card: expiry ----------------------------------------
+  // Two ways to set one date, kept in the hidden #f-expiration:
+  // - Approx: chips (3 days ... 1 yr, None), each showing the date it sets.
+  // - Exact: month -> day -> year, three taps, with the likely year (the
+  //   next time that month and day comes round) highlighted.
+  // Perishable food opens on Exact, since meat and milk dates matter;
+  // non-perishable opens on Approx.
+  var SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var APPROX_CHIPS = [
+    { key: '3d', label: '3 days', days: 3 },
+    { key: '1w', label: '1 wk', days: 7 },
+    { key: '2w', label: '2 wk', days: 14 },
+    { key: '4w', label: '4 wk', days: 28 },
+    { key: '3m', label: '3 mo', months: 3 },
+    { key: '6m', label: '6 mo', months: 6 },
+    { key: '1y', label: '1 yr', months: 12 },
+    { key: 'none', label: 'None' },
+  ];
+
+  var exp = {
+    mode: 'approx',     // which tab shows
+    chosenMode: false,  // the user picked the tab, so category changes leave it
+    approxKey: null,    // the chip last tapped ('none' = no expiry)
+    m: null, d: null, y: null,
+    page: 'month',      // exact picker step: month, day, year, done
+  };
+
+  function todayLocal() {
+    var t = new Date();
+    t.setHours(0, 0, 0, 0);
+    return t;
+  }
+  function dateToISO(dt) { return formatISODate(dt.getFullYear(), dt.getMonth(), dt.getDate()); }
+  function isoToDate(iso) { return new Date(iso + 'T00:00:00'); }
+  function chipDate(chip) {
+    if (!chip.days && !chip.months) return null;
+    var dt = todayLocal();
+    if (chip.days) dt.setDate(dt.getDate() + chip.days);
+    else dt.setMonth(dt.getMonth() + chip.months);
+    return dt;
+  }
+  // "Thu, Nov 19" this year, "Nov 19, 2027" otherwise: short enough for a chip.
+  function shortDate(dt) {
+    return dt.getFullYear() === todayLocal().getFullYear()
+      ? WEEKDAYS[dt.getDay()] + ', ' + SHORT_MONTHS[dt.getMonth()] + ' ' + dt.getDate()
+      : SHORT_MONTHS[dt.getMonth()] + ' ' + dt.getDate() + ', ' + dt.getFullYear();
+  }
+  function longDate(dt) {
+    return WEEKDAYS[dt.getDay()] + ', ' + SHORT_MONTHS[dt.getMonth()] + ' ' + dt.getDate() + ', ' + dt.getFullYear();
+  }
+  function validDay(y, m, d) { return new Date(y, m, d).getDate() === d; }
+  // The next time month m, day d comes round, today included.
+  function likelyYear(m, d) {
+    var today = todayLocal();
+    var y = today.getFullYear();
+    for (var i = 0; i < 8; i++, y++) {
+      if (validDay(y, m, d) && new Date(y, m, d) >= today) return y;
+    }
+    return today.getFullYear();
+  }
+  function modeForCategory() {
+    return document.getElementById('f-category').value === 'perishable' ? 'exact' : 'approx';
+  }
+
+  // Sets the expiry ('' or null for none) and shows it. `mode` forces a
+  // tab; otherwise a date opens on Exact with that date selected, and no
+  // date opens the tab that suits the category.
+  function setFormExpiry(iso, mode) {
+    iso = iso || '';
+    document.getElementById('f-expiration').value = iso;
+    exp.approxKey = null;
+    exp.chosenMode = !!mode;
+    if (iso) {
+      var dt = isoToDate(iso);
+      exp.m = dt.getMonth(); exp.d = dt.getDate(); exp.y = dt.getFullYear();
+      exp.page = 'done';
+    } else {
+      exp.m = exp.d = exp.y = null;
+      exp.page = 'month';
+    }
+    exp.mode = mode || (iso ? 'exact' : modeForCategory());
+    renderExpiry();
+  }
+
+  // When the category changes and nothing's been picked yet, open the tab
+  // that suits it.
+  function followCategoryForExpiry() {
+    if (exp.chosenMode || document.getElementById('f-expiration').value) return;
+    if (exp.mode !== modeForCategory()) {
+      exp.mode = modeForCategory();
+      renderExpiry();
+    }
+  }
+
+  function expButton(className, pressed, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = className;
+    if (pressed !== null) b.setAttribute('aria-pressed', String(pressed));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function twoLine(b, top, bottom) {
+    var t = document.createElement('span');
+    t.className = 'chip-top';
+    t.textContent = top;
+    var u = document.createElement('span');
+    u.className = 'chip-sub';
+    u.textContent = bottom;
+    b.appendChild(t);
+    b.appendChild(u);
+  }
+
+  function renderExpiry() {
+    var value = document.getElementById('f-expiration').value;
+    var approx = exp.mode === 'approx';
+    document.getElementById('expTabApprox').setAttribute('aria-pressed', String(approx));
+    document.getElementById('expTabExact').setAttribute('aria-pressed', String(!approx));
+    document.getElementById('expApprox').hidden = !approx;
+    document.getElementById('expExact').hidden = approx;
+
+    // Summary line: the full date and how far off it is.
+    var summary = document.getElementById('expSummary');
+    var text = 'No expiry set yet';
+    var cls = 'exp-summary muted';
+    if (value) {
+      var dt = isoToDate(value);
+      var n = Math.round((dt - todayLocal()) / 86400000);
+      text = (approx ? 'About ' : '') + longDate(dt) + ' · '
+        + (n < 0 ? 'that\'s in the past' : n === 0 ? 'today' : 'in ' + n + (n === 1 ? ' day' : ' days'));
+      cls = 'exp-summary' + (n < 0 ? ' warn' : '');
+    } else if (exp.approxKey === 'none') {
+      text = 'No expiry date';
+      cls = 'exp-summary';
+    } else if (!approx) {
+      text = exp.page === 'month' ? 'Tap the month on the label'
+        : exp.page === 'day' ? 'Now the day' : exp.page === 'year' ? 'And the year' : text;
+    }
+    summary.textContent = text;
+    summary.className = cls;
+
+    if (approx) renderApproxChips(value);
+    else renderExactPicker();
+  }
+
+  function renderApproxChips(value) {
+    var box = document.getElementById('expApprox');
+    box.textContent = '';
+    APPROX_CHIPS.forEach(function (chip) {
+      var dt = chipDate(chip);
+      // A chip shows as picked if it was tapped, or if the date already
+      // set is the one it would set.
+      var on = exp.approxKey === chip.key || (!exp.approxKey && dt && value === dateToISO(dt));
+      var b = expButton('exp-chip', on, function () {
+        document.getElementById('f-expiration').value = dt ? dateToISO(dt) : '';
+        exp.approxKey = chip.key;
+        if (dt) { exp.m = dt.getMonth(); exp.d = dt.getDate(); exp.y = dt.getFullYear(); exp.page = 'done'; }
+        else { exp.m = exp.d = exp.y = null; exp.page = 'month'; }
+        renderExpiry();
+      });
+      twoLine(b, chip.label, dt ? shortDate(dt) : 'no expiry');
+      box.appendChild(b);
+    });
+  }
+
+  function renderExactPicker() {
+    var crumbs = document.getElementById('expCrumbs');
+    crumbs.textContent = '';
+    function crumb(label, page, enabled) {
+      var b = expButton('exp-crumb', exp.page === page, function () {
+        if (!enabled) return;
+        exp.page = page;
+        renderExpiry();
+      });
+      b.textContent = label;
+      b.disabled = !enabled;
+      crumbs.appendChild(b);
+    }
+    crumb(exp.m !== null ? SHORT_MONTHS[exp.m] : 'Month', 'month', true);
+    crumb(exp.d !== null ? String(exp.d) : 'Day', 'day', exp.m !== null);
+    crumb(exp.y !== null ? String(exp.y) : 'Year', 'year', exp.d !== null);
+
+    var picker = document.getElementById('expPicker');
+    picker.textContent = '';
+    picker.className = '';
+    var today = todayLocal();
+
+    // Choosing a month or day starts the date over from there, so the
+    // value is cleared until the year completes it.
+    if (exp.page === 'month') {
+      picker.className = 'exp-grid cols-4';
+      SHORT_MONTHS.forEach(function (label, i) {
+        var b = expButton('exp-chip exp-month' + (i === today.getMonth() ? ' is-now' : ''), exp.m === i, function () {
+          exp.m = i; exp.d = null; exp.y = null; exp.page = 'day'; exp.approxKey = null;
+          document.getElementById('f-expiration').value = '';
+          renderExpiry();
+        });
+        b.textContent = label;
+        picker.appendChild(b);
+      });
+    } else if (exp.page === 'day') {
+      picker.className = 'exp-grid cols-7';
+      // Up to 31, and Feb 29 is always offered; the year step rules out
+      // years it doesn't exist in.
+      var count = new Date(2028, exp.m + 1, 0).getDate();
+      for (var d = 1; d <= count; d++) {
+        (function (day) {
+          var b = expButton('exp-chip exp-day', exp.d === day, function () {
+            exp.d = day; exp.y = null; exp.page = 'year'; exp.approxKey = null;
+            document.getElementById('f-expiration').value = '';
+            renderExpiry();
+          });
+          b.textContent = String(day);
+          picker.appendChild(b);
+        })(d);
+      }
+    } else if (exp.page === 'year') {
+      picker.className = 'exp-grid cols-4';
+      var likely = likelyYear(exp.m, exp.d);
+      var years = [];
+      for (var y = today.getFullYear(); y < today.getFullYear() + 4; y++) years.push(y);
+      if (exp.y !== null && years.indexOf(exp.y) === -1) years.unshift(exp.y);
+      years.forEach(function (yr) {
+        var b = expButton('exp-chip exp-year' + (yr === likely ? ' is-likely' : ''), exp.y === yr, function () {
+          exp.y = yr; exp.page = 'done'; exp.approxKey = null;
+          document.getElementById('f-expiration').value = formatISODate(yr, exp.m, exp.d);
+          renderExpiry();
+        });
+        twoLine(b, String(yr), yr === likely ? 'next ' + SHORT_MONTHS[exp.m] + ' ' + exp.d : '');
+        b.disabled = !validDay(yr, exp.m, exp.d);
+        picker.appendChild(b);
+      });
+    }
+  }
+
+  document.getElementById('expTabApprox').addEventListener('click', function () {
+    exp.mode = 'approx';
+    exp.chosenMode = true;
+    renderExpiry();
+  });
+  document.getElementById('expTabExact').addEventListener('click', function () {
+    exp.mode = 'exact';
+    exp.chosenMode = true;
+    renderExpiry();
+  });
+  document.getElementById('f-category').addEventListener('change', followCategoryForExpiry);
+  // Drawn once now: on wide screens the card is showing from the start.
+  setFormExpiry('');
+
+  // --- Quick entry card: location tiles, quantity stepper -------------
+  // The hidden #f-location-select stays the single source of truth for
+  // the form's location (quick add's parser reads its options too); the
+  // tiles are drawn from it and write back to it.
+
+  // The shopping trip lives on the server, shared by the household
+  // (src/trips.js), so two people scanning add to the same one.
+  // currentTrip is the last copy read ({ id, count } or null), for the
+  // count in the card's header.
+  var currentTrip = null;
+  // Where the last item saved on this phone went, so the next one starts
+  // there. Per phone, since two people may be unpacking into different
+  // rooms; forgotten after the same 3 hours a trip lasts.
+  var LAST_LOCATION_MS = 3 * 60 * 60 * 1000;
+  try { localStorage.removeItem('trip'); } catch (e) {} // the old per-phone trip
+  function lastLocation() {
+    var v = null;
+    try { v = JSON.parse(localStorage.getItem('lastLocation') || 'null'); } catch (e) {}
+    return v && Date.now() - v.at < LAST_LOCATION_MS ? v.location : '';
+  }
+  function rememberLocation(loc) {
+    try { localStorage.setItem('lastLocation', JSON.stringify({ location: loc, at: Date.now() })); } catch (e) {}
+  }
+  // `item` is the server's answer to the save, carrying the trip it joined.
+  function noteTripSave(payload, item) {
+    if (item && item.trip) {
+      currentTrip = Object.assign({}, currentTrip || {}, item.trip);
+    }
+    if (payload.location) rememberLocation(payload.location);
+    renderTripCount();
+  }
+  // "Trip: 3 saved", plus "· 5 to get" while there's shopping-list left.
+  function renderTripCount() {
+    var el = document.getElementById('tripCount');
+    var n = currentTrip ? currentTrip.count : 0;
+    var todo = currentTrip ? currentTrip.todo || 0 : 0;
+    el.textContent = 'Trip: ' + n + ' saved' + (todo ? ' · ' + todo + ' to get' : '');
+    el.hidden = !n && !todo;
+  }
+  // The main page's "Shopping now" banner, for everyone in the household
+  // while a trip is going: "8 saved · 3 still to get · with alex".
+  function renderShoppingNow() {
+    var banner = document.getElementById('shoppingNow');
+    var t = currentTrip;
+    banner.hidden = !t;
+    if (!t) return;
+    var parts = [t.count + ' saved'];
+    if (t.todo) parts.push(t.todo + ' still to get');
+    var others = (t.people || []).filter(function (p) { return p !== myName; });
+    if (others.length) parts.push((t.people.indexOf(myName) !== -1 ? 'with ' : 'by ') + others.join(', '));
+    document.getElementById('shoppingNowSub').textContent = parts.join(' · ');
+  }
+  document.getElementById('shoppingNow').addEventListener('click', function () { showTripView(); });
+  // Someone else may start or end a trip, or add to it or the list:
+  // check when the page comes back into view, every 10 s while a trip is
+  // going (so a notice arrives while the shopper is still in the store),
+  // and every 30 s otherwise.
+  var TRIP_CHECK_MS = 30000;
+  var ACTIVE_CHECK_MS = 10000;
+  var lastTripCheck = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) loadCurrentTrip().catch(function () {});
+  });
+  setInterval(function () {
+    if (document.hidden || tripPoll) return; // the trip page polls for itself
+    var every = currentTrip ? ACTIVE_CHECK_MS : TRIP_CHECK_MS;
+    if (Date.now() - lastTripCheck < every - 500) return;
+    loadCurrentTrip().catch(function () {});
+  }, ACTIVE_CHECK_MS);
+
+  // --- "New item added" ------------------------------------------------
+  // When someone adds to the trip going now or to the shopping list,
+  // everyone else in the household gets a notice: whoever's signed in
+  // here, if it wasn't them (actions are recorded by username). The rows
+  // this phone has already seen are kept per list ('tripSeen'), so a
+  // reload - iOS sometimes reloads after the camera - neither loses nor
+  // repeats a notice.
+  var NOTICE_MS = 8000;
+  var newEntryIds = {};   // still-to-get rows to highlight on the trip page
+  var noticeTimer = null;
+  var noticeGoesTo = 'trip';
+
+  var NOTICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+  // null the first time this phone ever looks; then { listId: [row ids] }.
+  function loadSeen() {
+    var v = null;
+    try { v = JSON.parse(localStorage.getItem('tripSeen') || 'null'); } catch (e) {}
+    return v && typeof v === 'object' && !Array.isArray(v) && !v.trip ? v : null;
+  }
+  function serverTime(s) { return s ? new Date(s.replace(' ', 'T') + 'Z') : null; }
+
+  // Called with every fresh copy of the trip and the list. Returns the
+  // rows added by someone else since this phone last looked, per list.
+  function findNewEntries(lists) {
+    var found = { trip: [], list: [] };
+    // Until we know who's signed in, we can't tell whose rows are new.
+    if (!myName) return found;
+    var seenAll = loadSeen();
+    var next = {};
+    var now = Date.now();
+    // Row ids are unique across lists, so a row the list carried into a
+    // trip (Start shopping) still counts as seen.
+    var seenIds = {};
+    if (seenAll) Object.keys(seenAll).forEach(function (k) { seenAll[k].forEach(function (id) { seenIds[id] = true; }); });
+    Object.keys(lists).forEach(function (kind) {
+      var t = lists[kind];
+      if (!t) return;
+      var todo = t.entries.filter(function (e) { return !e.bought_at; });
+      next[t.id] = todo.map(function (e) { return e.id; });
+      // The very first look on this phone only records what's there. After
+      // that a list not seen before (a new one) is all new - but only rows
+      // from the last day, so coming back after a week isn't a flood.
+      if (!seenAll) return;
+      found[kind] = todo.filter(function (e) {
+        return !seenIds[e.id] && e.added_by && e.added_by !== myName
+          && now - serverTime(e.created_at) < NOTICE_WINDOW_MS;
+      });
+    });
+    try { localStorage.setItem('tripSeen', JSON.stringify(next)); } catch (e) {}
+    return found;
+  }
+
+  function checkForNewEntries(trip, list) {
+    var found = findNewEntries({ trip: trip, list: list });
+    found.trip.forEach(function (e) { newEntryIds[e.id] = Date.now(); });
+    if (found.trip.length) showNewItemNotice(found.trip, 'trip');
+    else if (found.list.length) showNewItemNotice(found.list, 'list');
+  }
+
+  function showNewItemNotice(entries, kind) {
+    var names = entries.map(function (e) { return e.name; });
+    var who = [];
+    entries.forEach(function (e) { if (who.indexOf(e.added_by) === -1) who.push(e.added_by); });
+    var one = names.length === 1;
+    document.getElementById('noticeTitle').textContent = kind === 'trip'
+      ? (one ? 'New item added: ' : 'New items added: ') + names.join(', ')
+      : 'Added to the shopping list: ' + names.join(', ');
+    document.getElementById('noticeSub').textContent = who.join(' and ') + ' added '
+      + (one ? 'it' : 'them') + (kind === 'trip' ? ' to the trip' : '');
+    noticeGoesTo = kind;
+    var box = document.getElementById('tripNotice');
+    box.hidden = false;
+    if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { box.hidden = true; }, NOTICE_MS);
+  }
+  document.getElementById('noticeClose').addEventListener('click', function (e) {
+    e.stopPropagation();
+    document.getElementById('tripNotice').hidden = true;
+  });
+  // Tapping the notice opens the trip (new rows highlighted) or the list.
+  document.getElementById('tripNotice').addEventListener('click', function () {
+    this.hidden = true;
+    if (noticeGoesTo === 'list') window.location.href = 'list.html';
+    else if (document.getElementById('tripView').hidden) showTripView();
+  });
+
+  // Reads the household's current trip (someone else may have added to
+  // it, or ended it). Resolves with the full trip, or null.
+  function loadCurrentTrip() {
+    lastTripCheck = Date.now();
+    return apiFetch('/trips/current').then(function (r) {
+      checkForNewEntries(r.trip, r.list);
+      var people = [];
+      if (r.trip) {
+        r.trip.entries.forEach(function (e) {
+          if (e.bought_at && e.added_by && people.indexOf(e.added_by) === -1) people.push(e.added_by);
+        });
+      }
+      currentTrip = r.trip ? {
+        id: r.trip.id,
+        count: r.trip.count,
+        todo: r.trip.entries.filter(function (e) { return !e.bought_at; }).length,
+        people: people,
+      } : null;
+      renderTripCount();
+      renderShoppingNow();
+      return r.trip;
+    });
+  }
+
+  function formLocationOptions() {
+    return Array.prototype.map.call(document.querySelectorAll('#f-location-select option'), function (o) { return o.value; })
+      .filter(function (v) { return v && v !== '__new__'; });
+  }
+
+  // For a location the household's list doesn't have (yet): an item's old
+  // location, or one quick add read. Goes just before "+ Add new".
+  function addLocationOption(loc) {
+    var select = document.getElementById('f-location-select');
+    var opt = document.createElement('option');
+    opt.value = loc;
+    opt.textContent = loc;
+    select.insertBefore(opt, select.querySelector('option[value="__new__"]'));
+  }
+
+  // Selects `loc` ('' for none). `why` says why it was picked for the
+  // user, for the line beside "Where": 'last time' (this product went
+  // there before) or 'last item' (the previous item this trip).
+  var locationReason = null;
+  function setFormLocation(loc, why) {
+    loc = loc || '';
+    if (loc && formLocationOptions().indexOf(loc) === -1) addLocationOption(loc);
+    document.getElementById('f-location-select').value = loc;
     var newInput = document.getElementById('f-location-new');
-    if (this.value === '__new__') {
+    newInput.classList.add('hidden');
+    newInput.value = '';
+    locationReason = loc ? (why || null) : null;
+    renderLocationTiles();
+    scrollToSelectedTile();
+  }
+
+  function locTile(label, value, selected, extraClass) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'loc-tile' + (extraClass ? ' ' + extraClass : '');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(selected));
+    b.dataset.value = value;
+    return b;
+  }
+
+  // Tiles stay in the list's order whatever is selected: moving the
+  // chosen one to the front was jarring. The row scrolls to it instead.
+  function renderLocationTiles() {
+    var box = document.getElementById('locTiles');
+    var current = document.getElementById('f-location-select').value;
+    box.textContent = '';
+    formLocationOptions().forEach(function (loc) {
+      box.appendChild(locTile(loc, loc, loc === current));
+    });
+    box.appendChild(locTile('+ New', '__new__', current === '__new__', 'loc-tile-new'));
+    updateLocHint();
+  }
+
+  function updateLocHint() {
+    var current = document.getElementById('f-location-select').value;
+    var text = 'Tap where it goes';
+    if (current === '__new__') {
+      text = document.getElementById('f-location-new').value.trim() || 'New location';
+    } else if (current) {
+      text = current
+        + (locationReason === 'last time' ? ' · where it went last time'
+          : locationReason === 'last item' ? ' · same as the last item' : '');
+    }
+    document.getElementById('locHint').textContent = text;
+  }
+
+  // Brings the selected tile into view if it's scrolled out of sight.
+  function scrollToSelectedTile() {
+    var box = document.getElementById('locTiles');
+    var tile = box.querySelector('.loc-tile[aria-pressed="true"]');
+    if (!tile || !box.clientWidth) return;
+    var left = tile.offsetLeft;
+    var right = left + tile.offsetWidth;
+    if (left >= box.scrollLeft && right <= box.scrollLeft + box.clientWidth) return;
+    box.scrollLeft = left - (box.clientWidth - tile.offsetWidth) / 2;
+  }
+
+  document.getElementById('locTiles').addEventListener('click', function (e) {
+    var tile = e.target.closest('.loc-tile');
+    if (!tile) return;
+    var value = tile.dataset.value;
+    var select = document.getElementById('f-location-select');
+    var newInput = document.getElementById('f-location-new');
+    if (value === '__new__') {
+      select.value = '__new__';
+      locationReason = null;
+      renderLocationTiles();
       newInput.classList.remove('hidden');
       newInput.focus();
-    } else {
-      newInput.classList.add('hidden');
-      newInput.value = '';
+      return;
     }
+    // Tapping the selected tile again clears it.
+    setFormLocation(select.value === value ? '' : value);
   });
+  document.getElementById('f-location-new').addEventListener('input', updateLocHint);
+
+  // "Bought before" / "Found on Open Food Facts" above the name, and the
+  // brand and package size under it. null clears both.
+  function setProductInfo(source, detail) {
+    var src = document.getElementById('productSource');
+    var det = document.getElementById('productDetail');
+    src.textContent = source || '';
+    src.hidden = !source;
+    det.textContent = (source && detail) || '';
+    det.hidden = !(source && detail);
+  }
+
+  // The unit beside the stepper ("box", "12 fl oz"); edited under More details.
+  function syncQtyUnit() {
+    document.getElementById('qtyUnit').textContent = document.getElementById('f-unit').value.trim();
+  }
+  document.getElementById('f-unit').addEventListener('input', syncQtyUnit);
+
+  // − / + step by one and stop at 1; the box takes any amount typed
+  // (1.5 for a pound and a half).
+  function stepQuantity(delta) {
+    var input = document.getElementById('f-quantity');
+    var n = parseFloat(input.value);
+    if (!(n > 0)) n = 1;
+    var next = Math.round((n + delta) * 1000) / 1000;
+    if (next < 1) next = n < 1 ? n : 1;
+    input.value = next;
+  }
+  document.getElementById('qtyMinus').addEventListener('click', function () { stepQuantity(-1); });
+  document.getElementById('qtyPlus').addEventListener('click', function () { stepQuantity(1); });
 
   document.getElementById('f-tag-select').addEventListener('change', function () {
     var newInput = document.getElementById('f-tag-new');
@@ -1348,10 +1949,201 @@
     }
   });
 
-  document.getElementById('itemForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    // Stray spaces before/after a typed or dictated value are stripped
-    // here (the server strips them again, as a second line of defence).
+  // --- Barcode scanning -----------------------------------------------
+  // The Scan buttons open the phone's own camera through a file input; the
+  // photo goes to the server (POST /api/scan), which reads the barcode and
+  // looks the product up. Typing a barcode - or a USB/Bluetooth scanner,
+  // which "types" it and presses Enter - uses GET /api/products/:barcode.
+  // Both answers pre-fill the form the same way; nothing is saved until
+  // the user taps Add.
+  var lastLookedUp = null;
+
+  // A new status replaces any "same as your ...?" question too.
+  function setScanStatus(text, kind) {
+    var el = document.getElementById('scanStatus');
+    el.textContent = text;
+    el.className = 'scan-status' + (kind ? ' ' + kind : '');
+    el.hidden = !text;
+    showMatches(null);
+  }
+
+  // After a scan Open Food Facts knew but this household hasn't linked yet:
+  // "Same as your ...?" for earlier items entered without a barcode whose
+  // names look alike. Yes links the barcode to them (their items get it, and
+  // their name, location and so on fill the form); No just hides this.
+  function showMatches(result) {
+    var box = document.getElementById('scanMatch');
+    box.textContent = '';
+    var matches = (result && result.matches) || [];
+    box.hidden = !matches.length;
+    if (!matches.length) return;
+
+    var one = matches.length === 1;
+    var q = document.createElement('p');
+    q.className = 'scan-match-q';
+    q.textContent = one ? 'Same as your "' + matches[0].name + '"?' : 'Same as one of yours?';
+    box.appendChild(q);
+
+    var row = document.createElement('div');
+    row.className = 'scan-match-actions';
+    matches.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'small scan-match-yes';
+      b.textContent = one ? 'Yes, use my name' : m.name;
+      b.addEventListener('click', function () { linkToName(result.barcode, m.name); });
+      row.appendChild(b);
+    });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'small';
+    no.textContent = one ? 'No, it\'s new' : 'None of these';
+    no.addEventListener('click', function () { showMatches(null); });
+    row.appendChild(no);
+    box.appendChild(row);
+  }
+
+  function linkToName(code, name) {
+    var buttons = document.querySelectorAll('#scanMatch button');
+    Array.prototype.forEach.call(buttons, function (b) { b.disabled = true; });
+    apiFetch('/products/' + encodeURIComponent(code) + '/link', {
+      method: 'POST',
+      body: JSON.stringify({ name: name }),
+    }).then(function (result) {
+      applyLookup(result);
+      setScanStatus('Linked to your "' + name + '"'
+        + (result.linked > 1 ? ' (' + result.linked + ' earlier items)' : '')
+        + '. Scanning it fills in your name from now on.', 'found');
+    }, function (err) {
+      setScanStatus(err.message, 'error');
+    });
+  }
+
+  function setScanBusy(busy) {
+    var btn = document.getElementById('scanBtn');
+    btn.disabled = busy;
+  }
+
+  function applyLookup(result) {
+    var barcodeInput = document.getElementById('f-barcode');
+    if (!result.barcode) {
+      var read = result.codes && result.codes[0] ? ' (it reads "' + result.codes[0].text + '")' : '';
+      setScanStatus('That code isn\'t a product barcode' + read + '.', 'error');
+      return;
+    }
+    barcodeInput.value = result.barcode;
+    lastLookedUp = result.barcode;
+    if (result.expiration_date) setFormExpiry(result.expiration_date);
+    var expiryNote = result.expiration_date ? ' Expiry date read from the code.' : '';
+
+    // Editing an existing item: just attach the barcode, don't overwrite
+    // what's already there.
+    if (editingItemId) {
+      setScanStatus('Barcode set. Save to remember it for this item.' + expiryNote, 'found');
+      return;
+    }
+
+    var p = result.product;
+    if (!p) {
+      setProductInfo(null);
+      setScanStatus((result.lookup_error
+        ? 'Couldn\'t reach Open Food Facts. '
+        : 'New barcode. ') + 'Type the name, and it\'ll be remembered next time.' + expiryNote);
+      document.getElementById('f-name').focus();
+      return;
+    }
+
+    document.getElementById('f-name').value = p.name;
+    if (p.source === 'local') {
+      // Bought here before: bring back this household's own choices.
+      if (p.category) document.getElementById('f-category').value = p.category;
+      followCategoryForExpiry();
+      setFormLocation(p.location || '', p.location ? 'last time' : null);
+      document.getElementById('f-tag-select').value = p.tag || '';
+      document.getElementById('f-tag-new').classList.add('hidden');
+      document.getElementById('f-unit').value = p.unit || '';
+      document.getElementById('f-quantity').value = p.purchase_quantity > 0 ? p.purchase_quantity : 1;
+      syncQtyUnit();
+      if (p.tracking_mode === 'fill_level') {
+        formTrackingMode = 'fill_level';
+        showFillField(100);
+      } else {
+        formTrackingMode = null;
+        document.getElementById('f-fill-wrap').classList.add('hidden');
+      }
+      setProductInfo('Bought before', [p.brand, p.package].filter(Boolean).join(' · '));
+      setScanStatus(expiryNote.trim(), 'found');
+    } else {
+      // Open Food Facts' package size, read by the server: Unit is the size
+      // of each ("330 ml"), Qty how many when the pack says ("12 x ...").
+      // Only fills what hasn't been typed in.
+      var unitInput = document.getElementById('f-unit');
+      var qtyInput = document.getElementById('f-quantity');
+      if (p.unit && !unitInput.value.trim()) unitInput.value = p.unit;
+      if (p.purchase_quantity > 1 && (qtyInput.value === '' || qtyInput.value === '1')) qtyInput.value = p.purchase_quantity;
+      syncQtyUnit();
+      setProductInfo('Found on Open Food Facts', [p.brand, p.package].filter(Boolean).join(' · '));
+      setScanStatus(expiryNote.trim(), 'found');
+      showMatches(result);
+    }
+  }
+
+  function scanPhoto(file) {
+    setScanBusy(true);
+    setScanStatus('Reading barcode…');
+    apiFetch('/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    }).then(function (result) {
+      setScanBusy(false);
+      applyLookup(result);
+    }, function (err) {
+      setScanBusy(false);
+      setScanStatus(err.message, 'error');
+    });
+  }
+
+  function lookupTyped() {
+    var value = document.getElementById('f-barcode').value.trim();
+    if (!value || value === lastLookedUp) return;
+    lastLookedUp = value;
+    setScanStatus('Looking up…');
+    apiFetch('/products/' + encodeURIComponent(value)).then(applyLookup, function (err) {
+      setScanStatus(err.message, 'error');
+    });
+  }
+
+  document.getElementById('scanBtn').addEventListener('click', function () {
+    document.getElementById('f-scan-file').click();
+  });
+  // The bottom bar's camera button: a fresh form, straight to the camera.
+  document.getElementById('scanBarBtn').addEventListener('click', function () {
+    resetItemForm();
+    openSheet();
+    document.getElementById('f-scan-file').click();
+  });
+  document.getElementById('f-scan-file').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    // Cleared so picking the same photo again still fires a change.
+    this.value = '';
+    if (file) scanPhoto(file);
+  });
+  // Enter in the barcode field (a wedge scanner always sends one) looks it
+  // up instead of submitting the form.
+  document.getElementById('f-barcode').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      lookupTyped();
+    }
+  });
+  document.getElementById('f-barcode').addEventListener('change', lookupTyped);
+
+  // The form as a request body, or null (after saying why) if it can't be
+  // saved. Stray spaces before/after a typed or dictated value are
+  // stripped here (the server strips them again, as a second line of
+  // defence).
+  function buildPayload() {
     var payload = {
       name: document.getElementById('f-name').value.trim(),
       category: document.getElementById('f-category').value,
@@ -1360,10 +2152,11 @@
       purchase_date: document.getElementById('f-purchase').value || null,
       expiration_date: document.getElementById('f-expiration').value || null,
       notes: document.getElementById('f-notes').value.trim(),
+      barcode: document.getElementById('f-barcode').value.trim() || null,
     };
     if (!payload.name) {
       alert('Enter an item name.');
-      return;
+      return null;
     }
     payload.quantity = parseFloat(document.getElementById('f-quantity').value) || 1;
     payload.unit = document.getElementById('f-unit').value.trim();
@@ -1371,22 +2164,253 @@
       var pct = parseFloat(document.getElementById('f-fillpercent').value);
       if (!(pct >= 0 && pct <= 100)) {
         alert('Fill % must be between 0 and 100.');
-        return;
+        return null;
       }
       payload.fill_percent = pct;
       if (!editingItemId) payload.tracking_mode = 'fill_level';
     }
+    return payload;
+  }
 
+  // "Milk ×2 · Pantry · expires Fri, Nov 20"
+  function describePayload(payload) {
+    return payload.name + ' ×' + payload.quantity
+      + ' · ' + (payload.location || 'no location')
+      + ' · ' + (payload.expiration_date ? 'expires ' + shortDate(isoToDate(payload.expiration_date)) : 'no expiry');
+  }
+
+  // Puts an item that failed to save back into the form, so nothing typed
+  // is lost.
+  function restorePayload(payload) {
+    document.getElementById('f-name').value = payload.name;
+    document.getElementById('f-category').value = payload.category;
+    setFormLocation(payload.location);
+    document.getElementById('f-tag-select').value = payload.tag || '';
+    document.getElementById('f-purchase').value = payload.purchase_date || '';
+    document.getElementById('f-notes').value = payload.notes || '';
+    document.getElementById('f-barcode').value = payload.barcode || '';
+    lastLookedUp = payload.barcode || null;
+    document.getElementById('f-quantity').value = payload.quantity;
+    document.getElementById('f-unit').value = payload.unit || '';
+    syncQtyUnit();
+    if (payload.tracking_mode === 'fill_level') {
+      formTrackingMode = 'fill_level';
+      showFillField(payload.fill_percent);
+    }
+    setFormExpiry(payload.expiration_date || '');
+  }
+
+  function postItem(payload) {
+    // trip: true puts it on the household's current shopping trip.
+    var body = Object.assign({ trip: true }, payload);
+    return apiFetch('/items', { method: 'POST', body: JSON.stringify(body) }).then(function (item) {
+      noteTripSave(payload, item);
+      refresh();
+      return item;
+    });
+  }
+
+  // Save: Enter in a field, or the Save button. Closes the card.
+  document.getElementById('itemForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var payload = buildPayload();
+    if (!payload) return;
     var request = editingItemId
-      ? apiFetch('/items/' + editingItemId, { method: 'PATCH', body: JSON.stringify(payload) })
-      : apiFetch('/items', { method: 'POST', body: JSON.stringify(payload) });
-
+      ? apiFetch('/items/' + editingItemId, { method: 'PATCH', body: JSON.stringify(payload) }).then(refresh)
+      : postItem(payload);
+    var backToTrip = editFromTrip;
     request.then(function () {
       resetItemForm();
-      closeSheet();
-      refresh();
+      if (backToTrip) showTripView();
+      else closeSheet();
     }).catch(function (err) {
       alert(err.message);
+    });
+  });
+
+  // --- This trip -------------------------------------------------------
+  // Tapping "Trip: N saved" lists what the household's current trip has
+  // saved, newest at the top, numbered in the order it went in. It re-reads
+  // every 10 seconds while open, so two people scanning see each other's
+  // items. Tapping a row edits that item, then comes back here.
+  var editFromTrip = false;
+  var tripPoll = null;
+  var lastTripJSON = '';
+  var TRIP_POLL_MS = 10000;
+
+  function hideTripView() {
+    document.getElementById('tripView').hidden = true;
+    document.getElementById('itemForm').hidden = false;
+    editFromTrip = false;
+    clearInterval(tripPoll);
+    tripPoll = null;
+    if (!editingItemId) document.getElementById('sheetTitle').textContent = 'Log a purchase';
+  }
+
+  function tripRowText(entry, showWho) {
+    var parts = [];
+    parts.push('×' + entry.quantity + (entry.unit ? ' ' + entry.unit : ''));
+    parts.push(entry.location || 'no location');
+    parts.push(entry.expiration_date ? 'expires ' + shortDate(isoToDate(entry.expiration_date)) : 'no expiry');
+    if (showWho && entry.added_by) parts.push(entry.added_by);
+    return parts.join(' · ');
+  }
+
+  function tickEntry(entry, ticked) {
+    apiFetch('/trips/entries/' + entry.id + '/tick', { method: 'POST', body: JSON.stringify({ ticked: ticked }) })
+      .then(function () { lastTripJSON = ''; readTrip(); })
+      .catch(function (err) { alert(err.message); });
+  }
+
+  function rowParts(button, name, detail) {
+    var n = document.createElement('span');
+    n.className = 'trip-name';
+    n.textContent = name;
+    var d = document.createElement('span');
+    d.className = 'trip-detail';
+    d.textContent = detail;
+    button.appendChild(n);
+    button.appendChild(d);
+  }
+
+  // The trip page: "Still to get" (list rows not got yet) at the top, then
+  // everything got, newest first, numbered in the order it went in.
+  function renderTripList(trip) {
+    var json = JSON.stringify(trip);
+    if (json === lastTripJSON) return;
+    lastTripJSON = json;
+    var entries = trip ? trip.entries : [];
+    var todo = entries.filter(function (e) { return !e.bought_at; });
+    var bought = entries.filter(function (e) { return e.bought_at; });
+    document.getElementById('tripEmpty').hidden = entries.length > 0;
+    document.getElementById('endTripBtn').disabled = !trip;
+    // Who added each item, once more than one person has.
+    var people = {};
+    bought.forEach(function (e) { if (e.added_by) people[e.added_by] = true; });
+    var showWho = Object.keys(people).length > 1;
+
+    var todoBox = document.getElementById('tripTodo');
+    var todoList = document.getElementById('tripTodoList');
+    todoList.textContent = '';
+    todoBox.hidden = !todo.length;
+    document.getElementById('tripTodoCount').textContent = todo.length ? String(todo.length) : '';
+    todo.forEach(function (entry) {
+      var li = document.createElement('li');
+      li.className = 'list-row';
+      var info = document.createElement('div');
+      // Added by someone else in the last couple of minutes: highlighted.
+      var isNew = newEntryIds[entry.id] && Date.now() - newEntryIds[entry.id] < 120000;
+      info.className = 'trip-row static' + (isNew ? ' is-new' : '');
+      var detail = entry.quantity != null
+        ? '×' + entry.quantity + (entry.unit ? ' ' + entry.unit : '') : (entry.unit || 'saving it ticks it off');
+      if (isNew) detail = 'new · added by ' + entry.added_by + (entry.quantity != null ? ' · ' + detail : '');
+      rowParts(info, entry.name, detail);
+      // Got it, but nothing to save (or saving it later): tick by hand.
+      var tick = document.createElement('button');
+      tick.type = 'button';
+      tick.className = 'row-icon-btn tick-btn';
+      tick.textContent = '✓';
+      tick.setAttribute('aria-label', 'Got ' + entry.name);
+      tick.addEventListener('click', function () { tickEntry(entry, true); });
+      li.appendChild(info);
+      li.appendChild(tick);
+      todoList.appendChild(li);
+    });
+
+    document.getElementById('tripGotHead').hidden = !(todo.length || bought.some(function (e) { return e.source; })) || !bought.length;
+    var list = document.getElementById('tripList');
+    list.textContent = '';
+    bought.forEach(function (entry, i) {
+      var li = document.createElement('li');
+      li.value = bought.length - i;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'trip-row';
+      if (entry.item_id == null) {
+        // Ticked off the list by hand: tap to put it back.
+        b.className += ' ticked';
+        rowParts(b, entry.name, 'ticked off by hand · tap to undo');
+        b.addEventListener('click', function () { tickEntry(entry, false); });
+      } else if (entry.deleted) {
+        b.className += ' gone';
+        b.disabled = true;
+        rowParts(b, entry.name, 'Deleted');
+      } else {
+        var detail = tripRowText(entry, showWho);
+        if (entry.source) detail += ' · ✓ from the list';
+        rowParts(b, entry.name, detail);
+        b.addEventListener('click', function () { editTripItem(entry.item_id); });
+      }
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+  }
+
+  function editTripItem(id) {
+    apiFetch('/items/' + id).then(function (item) { startEdit(item, true); })
+      .catch(function (err) { alert(err.message); });
+  }
+
+  function readTrip() {
+    loadCurrentTrip().then(renderTripList).catch(function () {});
+  }
+
+  function showTripView() {
+    resetItemForm();
+    document.getElementById('itemSheet').hidden = false;
+    document.body.classList.add('sheet-open');
+    document.getElementById('itemForm').hidden = true;
+    document.getElementById('tripView').hidden = false;
+    document.getElementById('sheetTitle').textContent = 'This trip';
+    lastTripJSON = '';
+    readTrip();
+    clearInterval(tripPoll);
+    tripPoll = setInterval(function () {
+      if (!document.hidden) readTrip();
+    }, TRIP_POLL_MS);
+  }
+
+  document.getElementById('tripCount').addEventListener('click', showTripView);
+  document.getElementById('backToAddBtn').addEventListener('click', function () {
+    hideTripView();
+    resetItemForm();
+    document.getElementById('f-name').focus();
+  });
+  document.getElementById('endTripBtn').addEventListener('click', function () {
+    if (!currentTrip) return;
+    if (!window.confirm('End this trip for everyone? The items stay saved; the next one saved starts a new trip.')) return;
+    apiFetch('/trips/' + encodeURIComponent(currentTrip.id) + '/end', { method: 'POST' }).then(function () {
+      currentTrip = null;
+      hideTripView();
+      resetItemForm();
+    }).catch(function (err) { alert(err.message); });
+  });
+
+  // Save & scan next: a whole shopping trip goes in one after another.
+  // iOS only opens the camera straight from a tap, so the camera opens
+  // first, in this tap, and the save runs while the photo is taken. The
+  // card is cleared for the next item at once; if the save fails, the
+  // item comes back into the card (unless the next one has started).
+  document.getElementById('saveNextBtn').addEventListener('click', function () {
+    var payload = buildPayload();
+    if (!payload) return;
+    document.getElementById('f-scan-file').click();
+    resetItemForm();
+    setFormLocation(payload.location, payload.location ? 'last item' : null);
+    setScanStatus('Saving ' + payload.name + '…');
+    postItem(payload).then(function (item) {
+      if (document.getElementById('scanStatus').textContent.indexOf('Saving ') === 0) {
+        var ticked = item && item.trip && item.trip.ticked;
+        setScanStatus('Saved: ' + describePayload(payload) + '.'
+          + (ticked ? ' ✓ Ticked "' + ticked + '" off the list.' : ''), 'found');
+      }
+    }).catch(function (err) {
+      if (!document.getElementById('f-name').value.trim()) {
+        restorePayload(payload);
+        setScanStatus('Couldn\'t save ' + payload.name + ': ' + err.message + ' It\'s back in the form.', 'error');
+      } else {
+        alert('Couldn\'t save ' + payload.name + ': ' + err.message);
+      }
     });
   });
 
@@ -1475,4 +2499,16 @@
   setDefaultPurchaseDate();
   loadWhoAmI();
   refresh();
+  loadCurrentTrip().catch(function () {});
+  // "Start shopping" on the shopping list lands here (#trip); a row on a
+  // past trip opens that item's Edit (#edit=<id>).
+  var editMatch = window.location.hash.match(/^#edit=(\d+)$/);
+  if (window.location.hash === '#trip') {
+    history.replaceState(null, '', window.location.pathname);
+    showTripView();
+  } else if (editMatch) {
+    history.replaceState(null, '', window.location.pathname);
+    apiFetch('/items/' + editMatch[1]).then(function (item) { startEdit(item); })
+      .catch(function (err) { alert(err.message); });
+  }
 })();
