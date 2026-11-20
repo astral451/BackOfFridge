@@ -389,6 +389,12 @@
 Difficulty grades below (Low/Medium/High) are rough cost/complexity, not
 priority — a Low item isn't necessarily more worth doing than a High one.
 
+**Branching convention (decided 2026-11-20):** ideas and designs start on
+`main` — a roadmap entry here and, for larger ones, a file under `docs/`.
+A feature branch is cut from `main` only when work on it actually starts, and
+merges back to `main` when it ships. Plans aren't left stranded on a feature
+branch. `main` is the starting point for every idea.
+
 - **Location customization** — shipped: locations (and tags) are a managed
   list with add/delete, each household with its own.
 - **Barcode/visual scanning (Medium)** — shipped 2026-11-06 (tested on
