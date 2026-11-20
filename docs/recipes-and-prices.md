@@ -63,6 +63,34 @@ not local). Walmart's official APIs are limited to approved partners. Meijer
 and Walmart have paid third-party scrapers. Winn-Dixie is Southeast-only. Not
 a priority.
 
+### Prices are stored by ZIP code / region (decided 2026-11-20)
+
+Prices are keyed by ZIP code (or a small region of nearby ZIPs), not by
+household. Households in or near the same ZIP share one pool of prices, so a
+lookup (Kroger API call, scrape, or manual entry) made for one household
+serves the others nearby and saves queries.
+
+- Each price row records: product identity (barcode, else normalized name),
+  store, ZIP/region, price, unit/size, normalized unit price, date observed,
+  and source (manual, receipt, Kroger API, scrape).
+- A household has a home ZIP. Its comparisons use prices for that ZIP/region.
+  A cached price can be reused until it's older than a chosen age, so repeat
+  queries for the same area are skipped.
+- Store-level prices can vary within a region (independent stores like IGA,
+  or two Kroger stores in different ZIPs), so rows keep the specific store,
+  and the ZIP/region is how rows are found and shared, not a substitute for
+  the store.
+- Edge case: shopping outside the home town. Judged unlikely. When it happens,
+  a price can be logged against the store's own ZIP rather than the
+  household's, so it lands in the right pool. Nothing more is planned for it.
+- Privacy: shared pools hold public shelf prices tied to a store and ZIP.
+  Don't expose which household contributed a price or what they bought.
+  Receipt-derived prices should be stored without household or purchase
+  history attached.
+- This breaks the app's "everything is scoped by `household_id`" pattern on
+  purpose, like the cached Open Food Facts data. It needs its own table
+  (no `household_id`), plus a ZIP on the household.
+
 ### Recommended approach
 
 1. **Price log (baseline).** Add a "price paid" entry (price, unit/size,
@@ -98,8 +126,6 @@ Starting points to evaluate when it's picked up:
 - Is live price lookup a must-have, or is a personal price history enough?
 - How should ingredients map to inventory items (exact match, tags, or free
   text)?
-- Are prices per household (like everything else) or shared across
-  households? Store prices are public facts, but personal paid prices are not.
 
 ## Risks
 
