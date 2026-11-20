@@ -389,6 +389,12 @@
 Difficulty grades below (Low/Medium/High) are rough cost/complexity, not
 priority — a Low item isn't necessarily more worth doing than a High one.
 
+**Branching convention (decided 2026-11-20):** ideas and designs start on
+`main` — a roadmap entry here and, for larger ones, a file under `docs/`.
+A feature branch is cut from `main` only when work on it actually starts, and
+merges back to `main` when it ships. Plans aren't left stranded on a feature
+branch. `main` is the starting point for every idea.
+
 - **Location customization** — shipped: locations (and tags) are a managed
   list with add/delete, each household with its own.
 - **Barcode/visual scanning (Medium)** — shipped 2026-11-06 (tested on
@@ -889,6 +895,13 @@ priority — a Low item isn't necessarily more worth doing than a High one.
     item at 100%.
   - Not changed: `low_stock` is still computed for consumed/thrown-out
     items as well as active ones, same as before.
+- **Recipes, price comparison and receipt scanning (planned, in this order)**
+  — three linked features, listed in priority order relative to each other
+  (not to the rest of the roadmap): (1) recipe storage and calculation from
+  inventory, (2) price comparison across local stores, (3) receipt scanning.
+  Not built; research on store price data (Kroger API, Harvest Market,
+  IGA), the price-log approach and open questions are in
+  `docs/recipes-and-prices.md`.
 - **Photo capture + recall (Low/Medium)** — **decided: manual only, no
   recognition, at least for now.** Store a photo per item (new
   `item_photos` table or a `photo_path` column; files under the existing
