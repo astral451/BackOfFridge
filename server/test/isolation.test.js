@@ -251,6 +251,7 @@ const HOUSEHOLD_ENDPOINTS = [
   ['get', '/api/trips/current'],
   ['get', '/api/trips/list'],
   ['get', '/api/trips'],
+  ['get', '/api/product-names'],
   ['get', '/api/trips/00000000-0000-4000-8000-000000000000'],
   ['post', '/api/trips/00000000-0000-4000-8000-000000000000/carry-over', {}],
   ['post', '/api/items/1/same-as', { name: 'X' }],

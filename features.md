@@ -779,6 +779,23 @@ priority — a Low item isn't necessarily more worth doing than a High one.
   now, and past are all on Lists; this is one past trip opened up.
   The scan buttons now show a barcode icon instead of a camera.
 
+  **Typing and scanning on the list (2026-11-08).** `public/suggest.js`
+  (`NameSuggest.attach(input, { onPick, note })`) shows up to six of the
+  household's products under a name box as you type (`GET
+  /api/product-names`, `store.productNames`: one row per product -
+  barcode, else name - with its latest name and unit, what's in stock,
+  and how often it's been bought). Order: the name starts with what's
+  typed, then a word does, then it's inside; ties to the most bought.
+  Each row says "N in stock" or "none left" (and "already on the
+  list" on the list page). A plain list of buttons, not a `<datalist>`
+  (unreliable on iOS). Used by the shopping list's add box and the
+  Lists page's "Forgot something?" box; a picked product's barcode
+  goes with it, so scanning it in the store ticks it off. The list's
+  add row also has a **barcode button**: scanning something bought
+  before puts it straight on the list ("Added …" / "already on the
+  list"); one only Open Food Facts knows fills the box to check first.
+  Next: the same suggestions in the entry card's name box (+).
+
   **The Lists page (designed 2026-11-06).** Mockups: the second
   row of https://claude.ai/artifact/JPGBHKB7F1ujrPWv6KbgpK. One place
   to see every list, rather than only reaching them by adding or

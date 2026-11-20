@@ -254,6 +254,29 @@ function linkBarcodeToName(householdId, barcode, name, username) {
   return { linked: items.length, product: getProduct(hid, barcode) };
 }
 
+// One row per product this household has bought (barcode, else the name
+// ignoring case), for suggestions while typing a name: the latest name
+// and unit it was bought under, its barcode, how much is in stock now,
+// and how many times it's been bought. Most bought first.
+function productNames(householdId) {
+  const rows = db.prepare(`
+    SELECT name, barcode, unit, status, quantity FROM items
+    WHERE household_id = ? AND TRIM(name) != ''
+    ORDER BY created_at, id
+  `).all(requireHousehold(householdId));
+  const byKey = new Map();
+  for (const r of rows) {
+    const key = r.barcode || 'name:' + r.name.trim().toLowerCase();
+    const p = byKey.get(key) || { name: r.name, barcode: r.barcode || null, unit: r.unit || '', in_stock: 0, bought: 0 };
+    p.name = r.name.trim();
+    if (r.unit) p.unit = r.unit;
+    p.bought += 1;
+    if (r.status === 'active' && r.quantity > 0) p.in_stock += r.quantity;
+    byKey.set(key, p);
+  }
+  return [...byKey.values()].sort((a, b) => b.bought - a.bought || a.name.localeCompare(b.name));
+}
+
 // Every name this household has used for an item (any status, ignoring
 // case), for "Same as your ...?" after a trip.
 function allNames(householdId) {
@@ -360,6 +383,7 @@ function deleteName(householdId, kind, name) {
 }
 
 module.exports = {
+  productNames,
   allNames,
   renameToExisting,
   requireHousehold,
