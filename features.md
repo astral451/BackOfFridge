@@ -631,6 +631,13 @@ priority — a Low item isn't necessarily more worth doing than a High one.
     item at 100%.
   - Not changed: `low_stock` is still computed for consumed/thrown-out
     items as well as active ones, same as before.
+- **Recipes, price comparison and receipt scanning (planned, in this order)**
+  — three linked features, listed in priority order relative to each other
+  (not to the rest of the roadmap): (1) recipe storage and calculation from
+  inventory, (2) price comparison across local stores, (3) receipt scanning.
+  Not built; research on store price data (Kroger API, Harvest Market,
+  IGA), the price-log approach and open questions are in
+  `docs/recipes-and-prices.md`.
 - **Photo capture + recall (Low/Medium)** — **decided: manual only, no
   recognition, at least for now.** Store a photo per item (new
   `item_photos` table or a `photo_path` column; files under the existing
