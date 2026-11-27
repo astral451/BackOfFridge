@@ -132,3 +132,27 @@ Starting points to evaluate when it's picked up:
 - Scrapers break when sites change and may violate store terms.
 - Online and in-store prices can differ.
 - Independent stores (IGA) have no central price data.
+
+### Sample recipe and "no-agent" processing (added 2026-11-27)
+
+`docs/recipes/roasted-turkey-breast.json` is a real recipe (pasted from a
+recipe site) hand-structured into the shape the recipe feature could store.
+Use it as the first test fixture.
+
+Recipes will arrive as pasted web text, so the import path should be plain
+deterministic code, with an agent only as an optional fallback:
+
+- **Section split**: headings (Equipment / Ingredients / Instructions / Notes /
+  Nutrition) are stable, so a regex splitter handles the layout.
+- **Ingredient lines**: parse `qty [unit] name, prep` with a small tokenizer.
+  Things this sample requires: ranges ("4 to 6"), parenthetical sizes
+  ("(2 to 3-pound)"), fractions, "or" alternatives ("chicken broth or white
+  wine"), and trailing footnote marks (`*`, `**`) linked to the Notes block.
+- **Unit normalization**: shared with price comparison (tbsp/tsp/cup/lb/oz/clove).
+- **Scaling rules are in notes, not data**: the butter amount depends on roast
+  weight (4 Tbsp at 2 lb, 6 Tbsp at 3 lb) and cook time is 25 min/lb. The
+  fixture records `scales_with` and `timing.minutes_per_pound` so these can be
+  computed without an agent.
+- **Nutrition** is per serving for a stated basis; store it with that basis.
+- The ingredient-to-inventory mapping question above still applies
+  (e.g. "boneless turkey breast" vs. an inventory item named "turkey").
