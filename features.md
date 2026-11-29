@@ -523,8 +523,7 @@ branch. `main` is the starting point for every idea.
     identify barcode-less items (produce) or read a printed "best by" date.
     This needs an API key and costs per call, so it's phase 2.
 - **Quick entry card: one form for adding and editing (Medium)** —
-  designed, being built next (scanning has shipped, so this starts from
-  the known interface). Clickable mockups:
+  being built in steps on `claude/barcode-scanning`. Clickable mockups:
   https://claude.ai/artifact/JPGBHKB7F1ujrPWv6KbgpK (private to the user).
 
   The purchase sheet is replaced by a compact card that fits one phone
@@ -563,6 +562,57 @@ branch. `main` is the starting point for every idea.
     response to a tap, so this button's tap opens it. A plain **Save**
     sits beside it, and the header counts items saved this trip.
 
+  Progress:
+  - **✕ on "Still to get" rows (2026-11-29).** During a trip each row not
+    yet got has ✓ (got it, nothing to save) and ✕ (take it off the trip,
+    e.g. added by mistake). Uses the existing `DELETE /api/trips/entries/:id`.
+  - **Step 1 built (2026-11-06): the card shell.** The sheet is now the
+    card: full screen on a phone (header, scrolling body, save button
+    pinned at the bottom), the side panel from 720px. Name box with
+    "Bought before" / "Found on Open Food Facts" above the name and
+    brand · package under it; the − / + quantity stepper with the unit
+    beside it; location tiles (two rows, sideways scroll, fixed order,
+    the row scrolls to the selected tile, tap again to clear, "+ New"
+    opens the name box). The hidden `#f-location-select` is still what
+    the code reads; `setFormLocation()` keeps tiles, select and the hint
+    line in step. Preselect: last time's location on a bought-before
+    scan, else where the last item added this page visit went. Unit
+    moved under More details; Expires is still a plain date box until
+    step 2. +, Buy again, quick add and Edit already use the card, since
+    it's the same form.
+  - **Step 2 built (2026-11-06): Expires.** Approx / Exact date tabs.
+    Approx chips show the date each sets; Exact is month → day → year
+    with this month underlined and the likely year outlined ("next Nov
+    13"), and the steps as buttons that jump back. A past date warns;
+    Feb 29 disables non-leap years. The hidden `#f-expiration` holds the
+    value; `setFormExpiry()` sets it from Edit, Buy again, quick add and
+    a date read from the barcode. Perishable opens on Exact,
+    non-perishable on Approx, and changing the category flips the tab
+    while nothing's picked. New items still default to perishable until
+    step 5's category guess.
+  - **Step 3 built (2026-11-06): Save & scan next.** The footer is
+    Save (closes the card) beside the main Save & scan next. That tap
+    opens the camera first (iOS only allows it from a tap), clears the
+    card for the next item keeping the location, and saves in the
+    background; "Saved: Milk ×2 · Pantry · expires …" shows in the card.
+    If the save fails and the next item hasn't started, the item goes
+    back into the card. The header shows "Trip: N saved". The trip
+    (count and last location) is kept in localStorage, so a reload after
+    the camera doesn't lose it, and ends after 3 hours with no save.
+    Edit shows a single Save changes and doesn't count.
+  - **Trip list (2026-11-06, the user's idea).** Tapping "Trip: N
+    saved" shows everything saved this trip, newest at the top and
+    numbered in the order it went in, as a check before the bags are put
+    away. Each row is name, ×qty unit · location · expiry; tapping one
+    opens Edit, and saving returns to the list. Deleted items show as
+    "Deleted". "Add more" goes back to the card; "End trip" (after a
+    confirm) starts the count at 0. The trip keeps item ids in
+    localStorage, so it's per phone/browser, not shared across the
+    household.
+  - Next: step 4, moving **+**, Buy again and Edit fully onto the card
+    (they already open it; what's left is checking each pre-fills it as
+    designed, e.g. + opening with the name first and suggestions).
+
   Decisions (2026-11-05):
   - **Typing an item in (+):** the name field comes first, with
     suggestions from this household's products. Done, or picking a
@@ -582,6 +632,224 @@ branch. `main` is the starting point for every idea.
   - **Edit** opens on Exact date with the item's current date selected,
     or, with no date, on the tab that matches its category.
   - Both the light and dark themes.
+- **Trips: shared shopping trips and the shopping list (Medium/High;
+  designed 2026-11-06, being built on `claude/barcode-scanning`)** — grows
+  the trip list (see "Quick entry card", Progress) into its own part of
+  the app, separate from the inventory. A trip is one shopping run; a
+  shopping list is a trip that hasn't started yet. Both use the trip
+  list's look: one row per thing, newest at the top.
+
+  What the user asked for (2026-11-06):
+  - **Shared.** Two people can scan into the same trip at once, and the
+    whole household sees the same trips and lists.
+  - **Fix names after unpacking.** A scan saved as "Milk 2%" when the
+    household calls it "2% milk": on the trip page, link it to the
+    existing name, so it's renamed now and the next scan fills in "2%
+    milk". (The scan's "Same as your ...?" question usually catches this
+    up front; this is the after-the-fact fix.)
+  - **Build a list from what's been used.** A new shopping list starts
+    with "things you might want": recently used up or thrown out, low
+    stock, expiring soon. Tap the ones you want.
+  - **Scanning in the store turns the list into the current trip.**
+
+  **Proposed data model (migration 006).**
+  - `trips`: `id` (a random UUID, so more than one list can come later
+    without changing anything), `household_id`, `status` (`planned` / `active` /
+    `done`), `created_by`, `created_at`, `started_at`, `ended_at`.
+  - `trip_entries`: `id`, `trip_id` (the UUID), `household_id`, `name`, `barcode`
+    (nullable), `quantity` (wanted, nullable), `source` (`used`,
+    `low_stock`, `expiring`, `manual`, or null for something just
+    bought), `item_id` (the item saved, null until bought), `added_by`,
+    `created_at`, `bought_at`.
+    A list row is an entry with no `item_id`; buying it sets `item_id`
+    and `bought_at`. Something bought that wasn't on the list is an
+    entry created with `item_id` set.
+  - Product identity is the one already used: the barcode, else the
+    lower-cased trimmed name.
+
+  **Proposed behaviour.**
+  - *One current trip per household.* Saving an item adds it to the
+    household's `active` trip, or starts one. Both phones see it; the
+    trip page re-reads every ~10 s while it's open. A trip ends with
+    "End trip" or after 3 hours with no saves (as now).
+  - *One shopping list at a time* (a `planned` trip). "Shopping list"
+    opens it, or starts one.
+  - *Suggestions.* Above the list, "Things you might want", in three
+    groups, each row with an Add button:
+    - **Used up** in the last 14 days: items consumed or thrown out,
+      by product, where nothing of that product is still in stock.
+    - **Low stock**: the existing `low_stock` flag.
+    - **Expiring** in the next 3 days (replace it before it goes).
+    Plus a name box to add anything else, with suggestions from the
+    household's products. Already on the list = not suggested.
+  - *List to trip.* **Start shopping** on the shopping list makes it the
+    active trip (decided 2026-11-06). Saving with no active trip starts
+    a new, empty one, as now; the list stays planned until Start
+    shopping.
+  - *Ticking off.* A save whose barcode or name matches a list row ticks
+    it (sets `item_id`). A near match (the existing name matcher) asks
+    "Is this the 2% milk on your list?" in the card. A row can also be
+    ticked by hand.
+  - *The trip page, one page for both.* "Still to get" (unticked list
+    rows) at the top, then everything bought, newest first, as now;
+    a bought row that came off the list says so. Rows open Edit as
+    now.
+  - *Link to a name.* Each bought row gets "Same as one of yours…":
+    pick an existing household name (with suggestions). The item is
+    renamed and, if it has a barcode, the barcode is linked to that
+    name (the existing `POST /api/products/:barcode/link`, plus the
+    rename).
+  - The per-phone trip in localStorage goes away.
+
+  **Proposed build order** (each step tryable on the phone):
+  1. Shared trips on the server: migration 006, saves go to the active
+     trip, the trip page reads it and re-reads while open.
+  2. "Same as one of yours…" on bought rows.
+  3. The shopping list: suggestions, picking, adding by name.
+  4. List to trip, auto-ticking, "Still to get".
+
+  **Progress:**
+  - **Fix (2026-11-29): near-name saves tick the list row.** Ticking
+    matched only on barcode or an exact name, so "Pie crust" listed and
+    "Pie crusts" bought, or "Pure sparkling water" listed and "Sparkling
+    Natural Mineral Water" bought, were reported as Not found. When
+    nothing matches exactly, saving now ticks the unticked row with the
+    closest name (same fuzzy score as barcode linking, `namematch.js`).
+    Adding to a list still only de-duplicates on exact matches.
+  - **Step 1 built (2026-11-06): shared trips on the server.** Migration
+    006 (`trips`, `trip_entries`); `src/trips.js`; `GET
+    /api/trips/current`, `POST /api/trips/:id/end`. The card saves with
+    `trip: true`, which puts the item on the household's active trip
+    (starting one) and returns `{ id, count }`. The trip page reads the
+    server and re-reads every 10 s while open; once two people have
+    added, each row names who. A row shows the item as it is now, or
+    "Deleted". End trip ends it for everyone. Idle trips end after 3
+    hours, checked whenever the trip is read. "Same as the last item"
+    stays per phone (localStorage `lastLocation`), since two people may
+    unpack into different rooms. The old per-phone trip is removed.
+  - **Steps 3 and 4 built (2026-11-06): the shopping list.** `list.html`
+    / `list.js`, linked from the main page's header. The list is the
+    household's one `planned` trip. "Things you might want" in three
+    groups: Used up lately (consumed or thrown out in 14 days, none
+    left), Low stock (`low_stock`), Expiring soon (3 days, or past); a
+    product shows once and not if it's already listed. Add by name with
+    an optional quantity ("2 bags"); tap a row to change it, ✕ to remove.
+    **Start shopping** makes it the active trip (or, if a trip is already
+    going, moves its rows into that one) and opens the trip page. Saving
+    an item whose barcode or name (ignoring case) matches a list row
+    ticks that row (the card says so); ✓ ticks one by hand, and tapping
+    a hand-ticked row undoes it. The trip page shows "Still to get" at
+    the top, then "Got"; the card's header shows "Trip: N saved · M to
+    get". Routes: `GET /api/trips/list`, `POST /api/trips/list/entries`,
+    `PATCH`/`DELETE /api/trips/entries/:id`, `POST
+    /api/trips/entries/:id/tick`, `POST /api/trips/:id/start`.
+    **Add to shopping list** in each item's ⋯ menu on the main page (the
+    user's idea, 2026-11-06) adds it with its barcode, so a scan in the
+    store ticks it off; a toast says added, or already on the list.
+    Not yet: the near-match question ("Is this the 2% milk on your
+    list?"); name suggestions while typing on the list.
+
+  **Lists page step 1 built (2026-11-06):** `lists.html` / `lists.js`
+  ("Lists" in the main header; `list.html` now goes back to it). Shopping
+  now card (started, who, progress through the list, still to get, the
+  "Forgot something?" box, Open trip / End trip), Shopping list card
+  (count, first six, suggestions waiting, Open list / Start shopping),
+  Past trips (20 at a time, "Show older trips"; rows not yet tappable).
+  The page re-reads every 15 s. The main page's Shopping now banner
+  (re-checked every 30 s and on returning to the page) opens the trip.
+  Server: `GET /api/trips` (`trips.overview`), `POST
+  /api/trips/:id/entries` (`trips.addToTrip`; refused once a trip is
+  over).
+
+  **Lists page step 2 built (2026-11-06): "New item added".** When
+  someone adds to the trip going now or to the shopping list, **everyone
+  in the household except the person who added it** gets a notice
+  (actions are keyed by username; decided by the user 2026-11-06,
+  replacing a first version that only told the phone doing the
+  shopping). Trip: "New item added: Milk · alex added it to the trip";
+  tapping opens the trip with the row highlighted ("new · added by
+  alex", for 2 minutes). List: "Added to the shopping list: Rice · alex
+  added it"; tapping opens the list. 8 s, or until dismissed; vibrates
+  where the browser can. `GET /api/trips/current` also returns the
+  list. Pages check every 10 s while a trip is going, else 30 s (the
+  trip page every 10 s). Row ids already seen are kept in localStorage
+  (`tripSeen`): the very first look on a phone only records; after that
+  rows not seen before count as new if added in the last 24 hours, so a
+  reload neither loses nor repeats a notice. Only while the page is
+  open: no push notifications to a locked phone.
+
+  **Lists page step 3 built (2026-11-06): a past trip.** Past trip rows
+  on the Lists page open `trip.html?id=…` (`trip.js`): date, time span,
+  who; **Not found (N)** with "Put them on the shopping list" (`POST
+  /api/trips/:id/carry-over`, only on that tap, not twice); **Got (N)**,
+  numbered, newest first, each opening the item's Edit on the main page
+  (`index.html#edit=<id>`). A row bought under a name close to one the
+  household already used (namematch, names in use before it was bought)
+  asks **"Same as your "2% milk"? Yes, rename / No"**. Yes (`POST
+  /api/items/:id/same-as`, `store.renameToExisting`) renames it and any
+  item bought under the same barcode with the old name, gives the
+  barcode to the household's items under that name, and teaches the
+  barcode the name, so the next scan fills it in. No is remembered on
+  the phone (`sameAsNo`). `GET /api/trips/:id` carries `same_as` per
+  row. The page is the Lists page's "trips" view: future (the list),
+  now, and past are all on Lists; this is one past trip opened up.
+  The scan buttons now show a barcode icon instead of a camera.
+
+  **Typing and scanning on the list (2026-11-08).** `public/suggest.js`
+  (`NameSuggest.attach(input, { onPick, note })`) shows up to six of the
+  household's products under a name box as you type (`GET
+  /api/product-names`, `store.productNames`: one row per product -
+  barcode, else name - with its latest name and unit, what's in stock,
+  and how often it's been bought). Order: the name starts with what's
+  typed, then a word does, then it's inside; ties to the most bought.
+  Each row says "N in stock" or "none left" (and "already on the
+  list" on the list page). A plain list of buttons, not a `<datalist>`
+  (unreliable on iOS). Used by the shopping list's add box and the
+  Lists page's "Forgot something?" box; a picked product's barcode
+  goes with it, so scanning it in the store ticks it off. The list's
+  add row also has a **barcode button**: scanning something bought
+  before puts it straight on the list ("Added …" / "already on the
+  list"); one only Open Food Facts knows fills the box to check first.
+  Next: the same suggestions in the entry card's name box (+).
+
+  **The Lists page (designed 2026-11-06).** Mockups: the second
+  row of https://claude.ai/artifact/JPGBHKB7F1ujrPWv6KbgpK. One place
+  to see every list, rather than only reaching them by adding or
+  scanning.
+  - *Main page:* "Lists" first in the header (replacing "Shopping
+    list"; "Manage locations/tags" shorten to "Locations/Tags"). While
+    a trip is going, a "Shopping now · 8 saved · 3 still to get · with
+    alex" banner above the items, **shown to everyone in the household**
+    and opening the trip.
+  - *Lists page:* **Shopping now** (the active trip: started when, who,
+    progress through the list, what's still to get, Open trip / End
+    trip, and an **"Add to this trip"** box so someone at home can add
+    what they remember); **Shopping list** (count, first few things,
+    suggestions waiting, Open list / Start shopping); **Past trips**
+    (date, how many got, time span, who, an amber "N not found" tag).
+  - *Shopper's notice:* when someone else adds to the trip, the
+    shopper's screen shows **"New item added: Bread · alex added it
+    from home"**, and the new row is highlighted in Still to get. (Pages
+    already re-read the trip every 10 s while open; the main page and
+    the card would also check while a trip is going.)
+  - *A past trip:* the trip page's format, read-only. **Not found** (list
+    rows never ticked) with **"Put them on the shopping list"**: only on
+    that tap, not automatically. **Got**, numbered, newest first, each
+    row able to fix its name: "Same as your "2% milk"? Yes, rename"
+    (trips step 2).
+  - *Suggestions* on the shopping list gain a fourth group, **Often
+    used**: the products used up most often (say the last 90 days).
+  - Not doing: "Buy these again" for a whole trip. Shopping doesn't
+    repeat week to week; low stock, used up and often used cover it.
+
+  **Decided (2026-11-06):**
+  - **One list at a time**, but each trip has its own UUID so several
+    could be supported later. One big list is how the user shops: what's
+    found at the first store gets ticked there, the rest carries on.
+  - **"Start shopping"** button on the list, not automatic.
+  - **Low stock** is the existing `low_stock` flag; **Expiring** is the
+    next 3 days. Used up: 14 days (not objected to).
+  - **Quantities on the list are optional**, useful for a recipe.
 - **Quantity model: purchased amount and per-unit fill level (Low → Medium,
   two steps)** — two related fixes to what an item's `quantity` means,
   planned together but built in order. Step 1 is small, fixes a bug in use
@@ -749,6 +1017,60 @@ branch. `main` is the starting point for every idea.
   production backup, so the real app stays up and real data stays
   untouched while a feature is tested on the phone. Scoped in
   `staging_plan.md`; not built yet.
+- **Update safety: who's online, and a "being updated" screen (Low)** —
+  built on branch `claude/update-safety`, being tested before it goes to
+  main. As the app moves to real use, updates should wait for a quiet
+  moment, and anyone caught mid-update should see a clear message, not an
+  error.
+  - **Who's online.** `server/src/activity.js` records each user's last
+    signed-in request in memory. It writes them to `data/activity.json`
+    (usernames and times only) a few seconds after a change and on
+    shutdown.
+    - Open pages send a heartbeat (`POST /api/ping`) every 60 s while
+      visible, so an idle open app counts. Heartbeats aren't logged.
+    - "Online" = seen in the last 2 minutes.
+    - `scripts/activity.js` prints it and exits 3 when someone is online.
+      It reads the file, not the database.
+    - The admin page has a "Who's online" section
+      (`GET /api/admin/activity`).
+  - **`restart.sh` reordered** to cut downtime from the whole build to a
+    few seconds: local-changes check → activity check (asks if someone
+    is online; stops if there's no terminal; `--force` skips) → pull →
+    build while the old server runs → create `data/MAINTENANCE` → stop
+    → back up → `docker compose up -d`.
+    - It now stops only the app service, so the Cloudflare tunnel stays
+      connected.
+    - The main steps are in one `{ ... }` block, so `git pull` changing
+      the script mid-run can't garble it.
+  - **Maintenance switch.** While `data/MAINTENANCE` exists, `/api/*`
+    answers `503 { maintenance: true }`. The server removes the file when
+    it starts, and `restart.sh` removes it on exit. The server also
+    handles SIGTERM, which saves the activity file and exits at once.
+    Before, Docker waited 10 s and then killed it.
+  - **The notice** (`public/connection.js`, loaded before each signed-in
+    page's own script).
+    - It wraps `fetch`: a network error, 502/503/504, or Cloudflare
+      52x/530 on an API call shows "Server is being updated. Expected
+      back in about a minute." with a timer, or "You're offline" when the
+      phone has no connection.
+    - The failed call never settles, so pages don't show their error
+      alerts.
+    - It checks `/api/auth/me` every 5 s. Once the server is back it
+      reloads the page to get the new code. If a change didn't get
+      through, or a form is open, it says "Back online", keeps the form,
+      and leaves the reload to the user. It never resends a change.
+  - **Log kept across rebuilds:** `LOG_PATH=/data/app.log` in
+    `docker-compose.yml`. The README said the log was in `./data`, but
+    without that setting it was inside the container.
+  - Tested: `server/test/activity.test.js`. Also checked:
+    - Playwright at 390px against a real server stopped and restarted
+      under the page. A failed save keeps the form and saves once on
+      retry; an idle page reloads by itself; the maintenance flag shows
+      the notice.
+    - `restart.sh` run against a stand-in `docker` command: someone
+      online, `--force`, new code, an old server without the check, the
+      server stopped, local changes, and the pull changing the script
+      itself.
 - **Archive a household (Low/Medium)** — not built; the user wants it
   for later. Today a household can't be removed or archived. Plan:
   migration 003 adds `households.archived_at`. An archived household's
