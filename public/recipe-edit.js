@@ -40,7 +40,7 @@
     cb.type = 'checkbox';
     cb.checked = !!g.always_have;
     always.appendChild(cb);
-    always.appendChild(document.createTextNode(' always on hand (tap water)'));
+    always.appendChild(document.createTextNode(' always on hand'));
     var del = rc.el('button', 'row-icon-btn', '✕');
     del.type = 'button';
     del.setAttribute('aria-label', 'Remove ingredient');
