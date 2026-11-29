@@ -44,6 +44,7 @@ function client() {
     get: (url) => call('GET', url),
     post: (url, body) => call('POST', url, body === undefined ? {} : body),
     patch: (url, body) => call('PATCH', url, body),
+    put: (url, body) => call('PUT', url, body),
     del: (url) => call('DELETE', url),
   };
 }
@@ -248,6 +249,15 @@ const HOUSEHOLD_ENDPOINTS = [
   ['post', '/api/items/1/throw-out', {}],
   ['post', '/api/items/1/undo', {}],
   ['del', '/api/items/1'],
+  ['get', '/api/recipes'],
+  ['post', '/api/recipes', { title: 'X' }],
+  ['get', '/api/recipes/1'],
+  ['put', '/api/recipes/1', { title: 'X' }],
+  ['del', '/api/recipes/1'],
+  ['get', '/api/recipes/1/check'],
+  ['post', '/api/recipes/1/ingredients/1/link', {}],
+  ['post', '/api/recipes/1/ingredients/1/accept', {}],
+  ['post', '/api/recipes/1/missing-to-list', {}],
   ['get', '/api/trips/current'],
   ['get', '/api/trips/list'],
   ['get', '/api/trips'],

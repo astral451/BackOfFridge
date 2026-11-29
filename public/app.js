@@ -116,6 +116,7 @@
     document.getElementById('f-tag-select').value = item.tag || '';
     document.getElementById('f-tag-new').classList.add('hidden');
     document.getElementById('f-unit').value = item.unit;
+    setEquivFields(item.equiv_qty, item.equiv_unit);
     syncQtyUnit();
     // The amount originally bought (a 12-pack is 12), not what's left of it
     // now. Falls back to the current quantity for anything that somehow
@@ -676,6 +677,23 @@
   // unit visible, no fill %, title and button text reset. Does not touch
   // field values - callers that are about to fill the form (quick-add, Buy
   // again) call this first so they don't inherit a stale edit target.
+  // "Also equals, per package": a 12 oz bag that holds 2 cups. Both or neither.
+  function setEquivFields(qty, unit) {
+    document.getElementById('f-equiv-qty').value = qty > 0 ? qty : '';
+    document.getElementById('f-equiv-unit').value = qty > 0 && unit ? unit : '';
+  }
+  function readEquivFields() {
+    var raw = document.getElementById('f-equiv-qty').value.trim();
+    var unit = document.getElementById('f-equiv-unit').value;
+    if (!raw && !unit) return { qty: null, unit: null };
+    var m = raw.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+    var q = m ? parseInt(m[1], 10) + parseInt(m[2], 10) / parseInt(m[3], 10)
+      : /^\d+\s*\/\s*\d+$/.test(raw) ? parseInt(raw, 10) / parseInt(raw.split('/')[1], 10) : parseFloat(raw);
+    if (!(q > 0)) return { error: 'Enter the equivalent amount (like 2), or clear that unit.' };
+    if (!unit) return { error: 'Pick a unit for the equivalent amount, or clear the amount.' };
+    return { qty: q, unit: unit };
+  }
+
   function setAddMode() {
     editingItemId = null;
     formTrackingMode = null;
@@ -734,6 +752,7 @@
 
     document.getElementById('f-quantity').value = item.quantity;
     document.getElementById('f-unit').value = item.unit || '';
+    setEquivFields(item.equiv_qty, item.equiv_unit);
     syncQtyUnit();
     if (item.tracking_mode === 'fill_level') {
       showFillField(item.fill_percent != null ? item.fill_percent : 100);
@@ -2062,6 +2081,7 @@
       document.getElementById('f-tag-select').value = p.tag || '';
       document.getElementById('f-tag-new').classList.add('hidden');
       document.getElementById('f-unit').value = p.unit || '';
+      setEquivFields(p.equiv_qty, p.equiv_unit);
       document.getElementById('f-quantity').value = p.purchase_quantity > 0 ? p.purchase_quantity : 1;
       syncQtyUnit();
       if (p.tracking_mode === 'fill_level') {
@@ -2160,6 +2180,13 @@
     }
     payload.quantity = parseFloat(document.getElementById('f-quantity').value) || 1;
     payload.unit = document.getElementById('f-unit').value.trim();
+    var eq = readEquivFields();
+    if (eq.error) {
+      alert(eq.error);
+      return null;
+    }
+    payload.equiv_qty = eq.qty;
+    payload.equiv_unit = eq.unit;
     if (formTrackingMode === 'fill_level') {
       var pct = parseFloat(document.getElementById('f-fillpercent').value);
       if (!(pct >= 0 && pct <= 100)) {
@@ -2192,6 +2219,7 @@
     lastLookedUp = payload.barcode || null;
     document.getElementById('f-quantity').value = payload.quantity;
     document.getElementById('f-unit').value = payload.unit || '';
+    setEquivFields(payload.equiv_qty, payload.equiv_unit);
     syncQtyUnit();
     if (payload.tracking_mode === 'fill_level') {
       formTrackingMode = 'fill_level';
@@ -2523,7 +2551,17 @@
   // "Start shopping" on the shopping list lands here (#trip); a row on a
   // past trip opens that item's Edit (#edit=<id>).
   var editMatch = window.location.hash.match(/^#edit=(\d+)$/);
-  if (window.location.hash === '#trip') {
+  // A recipe's "Found it" opens the purchase form with the name filled in
+  // (#add=<name>), so an ingredient that was never logged goes in as an item.
+  var addMatch = window.location.hash.match(/^#add=(.+)$/);
+  if (addMatch) {
+    history.replaceState(null, '', window.location.pathname);
+    openSheet();
+    setAddMode();
+    document.getElementById('f-name').value = decodeURIComponent(addMatch[1]).trim();
+    document.getElementById('f-purchase').value = new Date().toISOString().slice(0, 10);
+    expandMoreFields();
+  } else if (window.location.hash === '#trip') {
     history.replaceState(null, '', window.location.pathname);
     showTripView();
   } else if (editMatch) {

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Recipe</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="recipe-view">
+  <header class="no-print">
+    <h1>Recipe</h1>
+    <a href="recipes.html">&larr; Recipes</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+  <main class="recipe-page">
+    <h2 id="rTitle" class="recipe-title"></h2>
+    <p id="rMeta" class="recipe-meta"></p>
+
+    <div class="recipe-controls no-print">
+      <div class="scale-row" role="group" aria-label="Scale the recipe">
+        <button type="button" data-scale="0.5">&frac12;&times;</button>
+        <button type="button" data-scale="1">1&times;</button>
+        <button type="button" data-scale="2">2&times;</button>
+        <button type="button" data-scale="3">3&times;</button>
+        <label class="scale-servings">for <input id="servingsBox" type="text" inputmode="decimal" autocomplete="off" aria-label="Servings wanted"> servings</label>
+      </div>
+      <div class="recipe-actions">
+        <button type="button" id="checkBtn" class="recipe-primary">Check my inventory</button>
+        <button type="button" id="printBtn" class="small">Print / PDF</button>
+        <a id="editLink" class="recipe-btn" href="#">Edit</a>
+      </div>
+    </div>
+
+    <section id="summary" class="check-summary no-print" hidden></section>
+
+    <h3>Ingredients</h3>
+    <ul id="ingList" class="ing-list"></ul>
+    <section id="listBox" class="no-print" hidden>
+      <button type="button" id="toListBtn" class="recipe-primary">Put what's missing on the shopping list</button>
+      <p id="toListMsg" class="list-msg" role="status" hidden></p>
+    </section>
+
+    <div id="equipBox" hidden><h3>Equipment</h3><p id="equip"></p></div>
+    <h3>Steps</h3>
+    <ol id="stepList" class="step-list"></ol>
+    <div id="notesBox" hidden><h3>Notes</h3><div id="notes"></div></div>
+    <p id="rSource" class="recipe-source"></p>
+  </main>
+  <script src="connection.js"></script>
+  <script src="rcommon.js"></script>
+  <script src="recipe.js"></script>
+</body>
+</html>

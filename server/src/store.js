@@ -62,10 +62,12 @@ function getItem(householdId, id) {
 function insertItem(householdId, fields) {
   const result = db.prepare(`
     INSERT INTO items (household_id, name, category, location, tag, quantity, purchased_quantity, unit,
-      purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold, barcode)
+      purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold, barcode,
+      equiv_qty, equiv_unit)
     VALUES (@household_id, @name, @category, @location, @tag, @quantity, @quantity, @unit,
-      @purchase_date, @expiration_date, @notes, @tracking_mode, @fill_percent, @low_stock_threshold, @barcode)
-  `).run({ barcode: null, ...fields, household_id: requireHousehold(householdId) });
+      @purchase_date, @expiration_date, @notes, @tracking_mode, @fill_percent, @low_stock_threshold, @barcode,
+      @equiv_qty, @equiv_unit)
+  `).run({ barcode: null, equiv_qty: null, equiv_unit: null, ...fields, household_id: requireHousehold(householdId) });
   return getItem(householdId, result.lastInsertRowid);
 }
 
@@ -76,9 +78,10 @@ function updateItem(householdId, item) {
     UPDATE items SET name=@name, category=@category, location=@location, tag=@tag, quantity=@quantity,
       unit=@unit, purchase_date=@purchase_date, expiration_date=@expiration_date,
       status=@status, notes=@notes, tracking_mode=@tracking_mode, fill_percent=@fill_percent,
-      low_stock_threshold=@low_stock_threshold, barcode=@barcode, updated_at=datetime('now')
+      low_stock_threshold=@low_stock_threshold, barcode=@barcode, equiv_qty=@equiv_qty, equiv_unit=@equiv_unit,
+      updated_at=datetime('now')
     WHERE id=@id AND household_id=@household_id
-  `).run({ barcode: null, ...item, household_id: requireHousehold(householdId) });
+  `).run({ barcode: null, equiv_qty: null, equiv_unit: null, ...item, household_id: requireHousehold(householdId) });
   return getItem(householdId, item.id);
 }
 
@@ -196,13 +199,14 @@ function cacheProductLookup(householdId, barcode, { name, brand, package: pkg, i
 function rememberProduct(householdId, item) {
   db.prepare(`
     INSERT INTO products (household_id, barcode, name, category, location, tag, unit,
-      purchase_quantity, tracking_mode, source)
+      purchase_quantity, tracking_mode, equiv_qty, equiv_unit, source)
     VALUES (@household_id, @barcode, @name, @category, @location, @tag, @unit,
-      @purchase_quantity, @tracking_mode, 'local')
+      @purchase_quantity, @tracking_mode, @equiv_qty, @equiv_unit, 'local')
     ON CONFLICT (household_id, barcode) DO UPDATE SET
       name = excluded.name, category = excluded.category, location = excluded.location,
       tag = excluded.tag, unit = excluded.unit, purchase_quantity = excluded.purchase_quantity,
-      tracking_mode = excluded.tracking_mode, source = 'local', updated_at = datetime('now')
+      tracking_mode = excluded.tracking_mode, equiv_qty = excluded.equiv_qty, equiv_unit = excluded.equiv_unit,
+      source = 'local', updated_at = datetime('now')
   `).run({
     household_id: requireHousehold(householdId),
     barcode: item.barcode,
@@ -213,6 +217,8 @@ function rememberProduct(householdId, item) {
     unit: item.unit,
     purchase_quantity: item.purchased_quantity != null ? item.purchased_quantity : item.quantity,
     tracking_mode: item.tracking_mode,
+    equiv_qty: item.equiv_qty != null ? item.equiv_qty : null,
+    equiv_unit: item.equiv_unit != null ? item.equiv_unit : null,
   });
   return getProduct(householdId, item.barcode);
 }

@@ -41,7 +41,9 @@
     return names
       .map(function (p) { return { p: p, s: score(p.name, q) }; })
       .filter(function (x) { return x.s > 0 && x.p.name.toLowerCase() !== q; })
-      .sort(function (a, b) { return b.s - a.s || b.p.bought - a.p.bought; })
+      // What's in stock first; things used up only after (or alone, when
+      // nothing matching is in stock).
+      .sort(function (a, b) { return (b.p.in_stock > 0) - (a.p.in_stock > 0) || b.s - a.s || b.p.bought - a.p.bought; })
       .slice(0, MAX)
       .map(function (x) { return x.p; });
   }
