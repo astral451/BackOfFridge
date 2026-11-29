@@ -563,6 +563,9 @@ branch. `main` is the starting point for every idea.
     sits beside it, and the header counts items saved this trip.
 
   Progress:
+  - **✕ on "Still to get" rows (2026-11-29).** During a trip each row not
+    yet got has ✓ (got it, nothing to save) and ✕ (take it off the trip,
+    e.g. added by mistake). Uses the existing `DELETE /api/trips/entries/:id`.
   - **Step 1 built (2026-11-06): the card shell.** The sheet is now the
     card: full screen on a phone (header, scrolling body, save button
     pinned at the bottom), the side panel from 720px. Name box with

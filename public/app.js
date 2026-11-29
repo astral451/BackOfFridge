@@ -2262,6 +2262,12 @@
       .catch(function (err) { alert(err.message); });
   }
 
+  function dropEntry(entry) {
+    apiFetch('/trips/entries/' + entry.id, { method: 'DELETE' })
+      .then(function () { lastTripJSON = ''; readTrip(); })
+      .catch(function (err) { alert(err.message); });
+  }
+
   function rowParts(button, name, detail) {
     var n = document.createElement('span');
     n.className = 'trip-name';
@@ -2312,8 +2318,16 @@
       tick.textContent = '✓';
       tick.setAttribute('aria-label', 'Got ' + entry.name);
       tick.addEventListener('click', function () { tickEntry(entry, true); });
+      // Not wanted after all (added by mistake): take it off the trip.
+      var drop = document.createElement('button');
+      drop.type = 'button';
+      drop.className = 'row-icon-btn';
+      drop.textContent = '✕';
+      drop.setAttribute('aria-label', 'Take ' + entry.name + ' off the trip');
+      drop.addEventListener('click', function () { dropEntry(entry); });
       li.appendChild(info);
       li.appendChild(tick);
+      li.appendChild(drop);
       todoList.appendChild(li);
     });
 
