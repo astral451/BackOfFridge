@@ -1318,3 +1318,10 @@ a.trip-row { text-decoration: none; }
 .pick-list .pick:first-child { border-top: 0; }
 .pick-list .pick .muted { color: var(--muted); font-size: 0.82rem; }
 .brand-chip { font-size: 0.85rem; color: var(--accent); font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.src-edit-head .name-wrap { flex: 1; min-width: 0; }
+.src-conv { display: flex; flex-direction: column; gap: 6px; }
+.src-side { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.src-side .muted { flex: 0 0 100%; }
+.src-side .amt-pick, .src-side .unit-pick { flex: 1 1 7em; }
+.recipe-form .src-search { width: 100%; }

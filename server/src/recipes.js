@@ -47,11 +47,14 @@ function clean(body) {
     for (const src of Array.isArray(raw.sources) ? raw.sources : []) {
       const key = src && src.item_key ? String(src.item_key).trim() : '';
       if (!key) continue;
-      const q = num(src.per_qty);
-      const u = units.normalizeUnit(src.per_unit);
-      if (q == null && !u) { sources.push({ item_key: key, per_qty: null, per_unit: null }); continue; }
-      if (!(q > 0) || !units.UNITS[u]) return { error: `Check what one gives for "${name}": an amount and a measure like tbsp or cup.` };
-      sources.push({ item_key: key, per_qty: q, per_unit: u });
+      // "from_qty from_unit of the ingredient = to_qty to_unit of this item":
+      // 1 clove = 1 tsp (a jar of minced garlic), 3 tbsp = 1 lemon. to_unit
+      // is a measure (tsp, oz...) or '' / a count word for counted items.
+      const fq = num(src.from_qty);
+      const tq = num(src.to_qty);
+      if (fq == null && tq == null) { sources.push({ item_key: key, from_qty: null, from_unit: '', to_qty: null, to_unit: '' }); continue; }
+      if (!(fq > 0) || !(tq > 0)) return { error: `Check the conversion for "${name}": both amounts must be more than 0.` };
+      sources.push({ item_key: key, from_qty: fq, from_unit: units.normalizeUnit(src.from_unit), to_qty: tq, to_unit: units.normalizeUnit(src.to_unit) });
     }
     ingredients.push({
       raw: raw.raw ? String(raw.raw).trim() : null,
@@ -167,13 +170,13 @@ function getRecipe(householdId, id) {
 }
 
 // "Counts as ...": an any-brand ingredient also accepts this product
-// (no yield: a measured item). Returns false if the ingredient isn't there.
+// (no conversion: a measured item). Returns false if the ingredient isn't there.
 function acceptProduct(householdId, recipeId, ingredientId, itemKey) {
   const g = db.prepare('SELECT id, sources FROM recipe_ingredients WHERE id = ? AND recipe_id = ? AND household_id = ?')
     .get(ingredientId, recipeId, requireHousehold(householdId));
   if (!g) return false;
   const sources = unjson(g.sources, []);
-  if (!sources.some((x) => x.item_key === itemKey)) sources.push({ item_key: itemKey, per_qty: null, per_unit: null });
+  if (!sources.some((x) => x.item_key === itemKey)) sources.push({ item_key: itemKey, from_qty: null, from_unit: '', to_qty: null, to_unit: '' });
   db.prepare('UPDATE recipe_ingredients SET sources = ? WHERE id = ?').run(json(sources), g.id);
   return true;
 }
@@ -364,14 +367,27 @@ function checkIngredientBase(g, factor, items, now) {
 }
 
 // How much of the recipe's unit one inventory row can supply, or null when
-// it can't be worked out. With a yield ("1 lemon = 3 tbsp") it's quantity x
-// yield; without, the row's measured amount (12 oz, 750 ml) converted,
+// it can't be worked out. With a conversion ("3 tbsp = 1 lemon") the item's count or
+// measure runs through it; without, the row's measured amount (12 oz, 750 ml) converted,
 // using the row's own equivalency before the density table.
 function supplyAmount(g, row, density) {
   const it = row.item;
   const d = units.equivalencyDensity(it) || density || units.densityFor(it.name) || units.densityFor(g.name);
-  if (row.yield) {
-    return units.convertWithDensity((Number(it.quantity) || 0) * row.yield.qty, row.yield.unit, g.unit, d);
+  const m = row.map;
+  if (m) {
+    // How much the item holds in the conversion's "to" terms...
+    let held;
+    if (units.UNITS[m.to_unit]) {
+      const stock = units.stockAmount(it);
+      held = stock ? units.convertWithDensity(stock.amount, stock.unit, m.to_unit, d) : null;
+    } else {
+      held = Number(it.quantity) || 0; // counted: lemons, cloves
+    }
+    if (held == null) return null;
+    // ...then through the ratio into the ingredient's own terms.
+    const inFrom = held * (m.from_qty / m.to_qty);
+    return units.normalizeUnit(m.from_unit) === units.normalizeUnit(g.unit)
+      ? inFrom : units.convertWithDensity(inFrom, m.from_unit, g.unit, d);
   }
   const stock = units.stockAmount(it);
   if (stock) return units.convertWithDensity(stock.amount, stock.unit, g.unit, d);
@@ -390,11 +406,11 @@ function checkIngredient(g, factor, items, now) {
   const explicit = [];
   for (const src of g.sources || []) {
     for (const it of items.filter((i) => productKey(i.barcode, i.name) === src.item_key)) {
-      explicit.push({ item: it, yield: src.per_qty ? { qty: src.per_qty, unit: src.per_unit } : null });
+      explicit.push({ item: it, map: src.from_qty ? src : null });
     }
   }
   if (!explicit.length) return base;
-  const rows = matchItems(g, items).items.map((it) => ({ item: it, yield: null }));
+  const rows = matchItems(g, items).items.map((it) => ({ item: it, map: null }));
   for (const e of explicit) {
     const at = rows.findIndex((r) => r.item.id === e.item.id);
     if (at === -1) rows.push(e); else rows[at] = e;
@@ -404,7 +420,7 @@ function checkIngredient(g, factor, items, now) {
     const days = daysUntil(r.item.expiration_date, now);
     return {
       item_id: r.item.id, name: r.item.name, unit: r.item.unit, quantity: r.item.quantity, location: r.item.location,
-      yield: r.yield, have: supplyAmount(g, r, g.density), have_unit: g.unit,
+      map: r.map, have: supplyAmount(g, r, g.density), have_unit: g.unit,
       expires_in_days: days, expiry: days == null ? null : days < 0 ? 'expired' : days <= EXPIRING_DAYS ? 'soon' : 'ok',
     };
   }).sort((a, b) => (a.expires_in_days == null) - (b.expires_in_days == null) || a.expires_in_days - b.expires_in_days);

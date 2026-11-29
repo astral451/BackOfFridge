@@ -237,13 +237,13 @@ test('equivalency per package: the household figure beats the built-in density',
 test('several sources for one ingredient: bottle and lemons, each with its own share', async () => {
   await addItem({ name: 'Lemon juice', quantity: 1, unit: '10 oz', expiration_date: iso(90) });
   await addItem({ name: 'Lemons', quantity: 3, unit: '', expiration_date: iso(4) });
-  const bad = await call('POST', '/api/recipes', { title: 'x', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', per_qty: 3 }] }] });
-  assert.strictEqual(bad.status, 400); // a yield needs a measure
+  const bad = await call('POST', '/api/recipes', { title: 'x', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', from_qty: 3, from_unit: 'tbsp' }] }] });
+  assert.strictEqual(bad.status, 400); // a conversion needs both sides
   const made = await call('POST', '/api/recipes', {
-    title: 'Lemonade', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }] }],
+    title: 'Lemonade', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', from_qty: 3, from_unit: 'tbsp', to_qty: 1, to_unit: '' }] }],
   });
   assert.strictEqual(made.status, 201);
-  assert.deepStrictEqual(made.body.ingredients[0].sources, [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }]);
+  assert.deepStrictEqual(made.body.ingredients[0].sources, [{ item_key: 'name:lemons', from_qty: 3, from_unit: 'tbsp', to_qty: 1, to_unit: '' }]);
   const row = (await call('GET', `/api/recipes/${made.body.id}/check`)).body.rows[0];
   assert.strictEqual(row.supply.length, 2);
   // Soonest to expire first: lemons (4 days), then the bottle.
@@ -258,7 +258,7 @@ test('several sources for one ingredient: bottle and lemons, each with its own s
   assert.strictEqual(twice.status, 'short');
   assert.ok(twice.short_by > 0.2 && twice.short_by < 0.4);
   // Lemons alone (no bottle in the house) still count; not "missing".
-  const solo = await call('POST', '/api/recipes', { title: 'Zest', ingredients: [{ name: 'fresh juice', qty: 3, unit: 'tbsp', sources: [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }] }] });
+  const solo = await call('POST', '/api/recipes', { title: 'Zest', ingredients: [{ name: 'fresh juice', qty: 3, unit: 'tbsp', sources: [{ item_key: 'name:lemons', from_qty: 3, from_unit: 'tbsp', to_qty: 1, to_unit: '' }] }] });
   const sr = (await call('GET', `/api/recipes/${solo.body.id}/check`)).body.rows[0];
   assert.strictEqual(sr.status, 'have');
   assert.strictEqual(sr.supply.length, 1);
@@ -300,6 +300,25 @@ test('any brand vs this brand only: butter', async () => {
   const loose = await call('POST', '/api/recipes', { title: 'x', ingredients: [{ name: 'butter', brand_only: true, qty: 1, unit: 'tbsp' }] });
   assert.strictEqual(loose.body.ingredients[0].brand_only, false);
   assert.ok(kg.id);
+});
+
+test('real cloves or minced garlic from a jar: 1 clove = 1 tsp', async () => {
+  await addItem({ name: 'Minced garlic', quantity: 1, unit: '4.5 oz' });
+  const made = await call('POST', '/api/recipes', {
+    title: 'Scampi', ingredients: [{ name: 'garlic', qty: 3, unit: 'clove', sources: [{ item_key: 'name:minced garlic', from_qty: 1, from_unit: 'clove', to_qty: 1, to_unit: 'tsp' }] }],
+  });
+  const row = (await call('GET', `/api/recipes/${made.body.id}/check`)).body.rows[0];
+  assert.strictEqual(row.supply.length, 1);
+  // 4.5 oz of minced garlic is about 43 tsp (0.6 g/ml), so about 43 cloves' worth.
+  assert.ok(row.supply[0].have > 40 && row.supply[0].have < 46, `cloves: ${row.supply[0].have}`);
+  assert.strictEqual(row.status, 'have');
+  // Same amount and unit on both sides (the default for a new source) is a plain 1:1 for butter-like items.
+  await addItem({ name: 'Garlic bulb', quantity: 2, unit: '' });
+  const same = await call('POST', '/api/recipes', {
+    title: 'Roast', ingredients: [{ name: 'garlic', qty: 3, unit: 'clove', sources: [{ item_key: 'name:garlic bulb', from_qty: 3, from_unit: 'clove', to_qty: 3, to_unit: 'clove' }] }],
+  });
+  const r2 = (await call('GET', `/api/recipes/${same.body.id}/check`)).body.rows[0];
+  assert.strictEqual(r2.supply[0].have, 2);
 });
 
 test('deleting a recipe removes its ingredients', async () => {

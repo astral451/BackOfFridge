@@ -186,9 +186,8 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
 - Migration 009: `recipe_ingredients.sources` (JSON `[{ item_key, per_qty,
   per_unit }]`) and `products.equiv_qty/equiv_unit`.
 - On the entry page each ingredient can list other inventory items that can
-  supply it, with an optional yield for ONE of them ("1 lemon gives 3 tbsp").
-  A measured item (a bottle) needs no yield. The yield is the user's own
-  judgement.
+  supply it. (Revised later the same day, see "Conversion between the recipe's
+  terms and the item's" below; the first version had a per-item yield.)
 - The check returns `supply`: one row per inventory item, soonest to expire
   first, each with how much of the recipe's unit it could supply (`have`).
   Status counts them together.
@@ -220,3 +219,18 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
   Prairie Farms Butter?". Accepting adds it to `sources` for that
   ingredient; several can be accepted and then show in the Use this layout.
   Containing the word is deliberately not automatic: peanut butter is not butter.
+
+## Conversion between the recipe's terms and the item's (2026-11-29)
+
+- A source's conversion reads "<from_qty> <from_unit> in the recipe = <to_qty>
+  <to_unit> of this item": `1 clove = 1 tsp` (minced garlic in a jar),
+  `3 tbsp = 1 lemon` (leave the unit empty for a counted item), `3 clove = 3
+  clove` (real garlic). `to_unit` is a measure (tsp, oz...) or a count.
+- **New sources start the same on both sides:** the ingredient's own amount
+  and unit are carried to both ("3 clove = 3 clove"). Measured items (a pound
+  of butter for 4 tbsp) need no edit because units convert by density;
+  anything different (lemons, jarred garlic) is edited by the user.
+- The item picker is a **search box** ("prair" finds Prairie Farms Butter),
+  limited to items in stock, instead of a long list.
+- `sources` JSON is now `[{ item_key, from_qty, from_unit, to_qty, to_unit }]`
+  (migration 009's column, new shape; nothing had shipped with the old one).

@@ -81,7 +81,7 @@ const DENSITY = [
   ['broth', 1.0], ['stock', 1.0], ['water', 1.0], ['wine', 0.99], ['vinegar', 1.01],
   ['soy sauce', 1.15], ['ketchup', 1.15], ['mustard', 1.05], ['mayonnaise', 0.95],
   ['peanut butter', 1.08], ['paprika', 0.45], ['cinnamon', 0.56], ['onion powder', 0.4],
-  ['garlic powder', 0.6], ['pepper', 0.45], ['cheese', 0.45], ['parmesan', 0.4],
+  ['garlic powder', 0.6], ['garlic', 0.6], ['pepper', 0.45], ['cheese', 0.45], ['parmesan', 0.4],
 ];
 
 function densityFor(name) {

@@ -148,7 +148,7 @@
       main.appendChild(rc.el('b', null, s.name));
       var have = (s.unit && !/^\d/.test(s.unit) ? s.quantity + ' ' + s.unit : s.quantity + (s.unit ? ' \u00d7 ' + s.unit : ''));
       var bits = ['have ' + have];
-      if (s.have != null && s.yield) bits.push('gives about ' + cupText(s.have, g.unit));
+      if (s.have != null && s.map) bits.push('gives about ' + cupText(s.have, g.unit));
       main.appendChild(rc.el('span', 'muted', bits.join(' \u00b7 ')));
       var u = alloc.used[s.item_id] || 0;
       var pct = s.have ? Math.min(100, (u / s.have) * 100) : 0;
