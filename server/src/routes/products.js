@@ -66,6 +66,8 @@ function productView(row) {
     unit: row.unit,
     purchase_quantity: row.purchase_quantity,
     tracking_mode: row.tracking_mode,
+    equiv_qty: row.equiv_qty != null ? row.equiv_qty : null,
+    equiv_unit: row.equiv_unit != null ? row.equiv_unit : null,
   };
 }
 

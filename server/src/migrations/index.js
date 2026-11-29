@@ -10,4 +10,5 @@ module.exports = [
   { version: 6, name: 'trips', up: require('./006_trips') },
   { version: 7, name: 'recipes', up: require('./007_recipes') },
   { version: 8, name: 'equivalency', up: require('./008_equivalency') },
+  { version: 9, name: 'sources_and_product_equiv', up: require('./009_sources_and_product_equiv') },
 ];

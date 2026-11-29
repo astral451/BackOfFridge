@@ -6,6 +6,7 @@
   var factor = parseFloat(params.get('scale')) > 0 ? parseFloat(params.get('scale')) : 1;
   var checked = null; // the last inventory check, for the current scale
   var skipped = {}; // ingredient ids marked "not needed" this time
+  var using = {}; // ingredient id -> { item id: true } for the sources ticked "Use this"
 
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
@@ -90,7 +91,103 @@
   var STATUS = { have: ['\u2713 Have', 'ok'], short: ['Not enough', 'warn'], missing: ['Not in inventory', 'bad'],
     cant_compare: ['In stock, can\u2019t compare units', 'warn'], always: ['Always on hand', 'ok'], to_taste: ['\u2713 Have', 'ok'] };
 
+  // Fills the need from the ticked sources in order (soonest to expire
+  // first): a source is used up before the next one is touched. Returns
+  // { used: {item id: amount}, left: still needed } in the recipe's unit.
+  function allocate(row, ticked) {
+    var left = row.need_qty == null ? 0 : row.need_qty;
+    var used = {};
+    row.supply.forEach(function (s) {
+      if (!ticked[s.item_id] || s.have == null || left <= 1e-9) return;
+      var take = Math.min(s.have, left);
+      used[s.item_id] = take;
+      left -= take;
+    });
+    return { used: used, left: left > 1e-9 ? left : 0 };
+  }
+
+  // Starting choice: the sources that expire soonest, until the need is covered.
+  function defaultTicks(row) {
+    var ticks = {};
+    var left = row.need_qty == null ? 0 : row.need_qty;
+    row.supply.forEach(function (s) {
+      if (s.have == null || left <= 1e-9) return;
+      ticks[s.item_id] = true;
+      left -= s.have;
+    });
+    return ticks;
+  }
+
+  function cupText(n, unit) {
+    // Under a cup reads better in tablespoons ("7 tbsp", not "0.44 cup").
+    if (unit === 'cup' && n < 1 && n > 0) { n *= 16; unit = 'tbsp'; n = Math.round(n * 4) / 4; }
+    var r = Math.round(n * 100) / 100;
+    return rc.fmt(r) + (unit ? ' ' + unit : '');
+  }
+
+  // Several things can supply this ingredient: each gets its own row with a
+  // bar showing how much of what you have would be used, and a "Use this"
+  // you can tick on more than one (the first is used up, then the next).
+  function supplyBox(g, row) {
+    var box = rc.el('div', 'check-line supply');
+    var ticks = using[g.id] || (using[g.id] = defaultTicks(row));
+    var alloc = allocate(row, ticks);
+    var covered = alloc.left <= 1e-9 && row.need_qty != null;
+    var top = rc.el('div', 'check-top');
+    top.appendChild(rc.el('strong', covered ? 'sup-ok' : 'sup-warn',
+      row.status === 'cant_compare' ? 'Can\u2019t compare units' : covered ? '\u2713 Covered' : 'Not covered yet'));
+    if (row.need_qty != null && !covered && row.status !== 'cant_compare') {
+      top.appendChild(rc.el('span', null, ' \u00b7 still need ' + cupText(alloc.left, g.unit)));
+    }
+    box.appendChild(top);
+
+    row.supply.forEach(function (s) {
+      var on = !!ticks[s.item_id];
+      var line = rc.el('div', 'src' + (on ? ' on' : ''));
+      var main = rc.el('div', 'src-main');
+      main.appendChild(rc.el('b', null, s.name));
+      var have = (s.unit && !/^\d/.test(s.unit) ? s.quantity + ' ' + s.unit : s.quantity + (s.unit ? ' \u00d7 ' + s.unit : ''));
+      var bits = ['have ' + have];
+      if (s.have != null && s.yield) bits.push('gives about ' + cupText(s.have, g.unit));
+      main.appendChild(rc.el('span', 'muted', bits.join(' \u00b7 ')));
+      var u = alloc.used[s.item_id] || 0;
+      var pct = s.have ? Math.min(100, (u / s.have) * 100) : 0;
+      var bar = rc.el('div', 'bar');
+      var fill = rc.el('i');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      main.appendChild(bar);
+      var note;
+      if (s.have == null) note = 'can\u2019t compare units';
+      else if (on && u > 0) note = 'uses ' + cupText(u, g.unit) + ' \u2014 ' + (pct >= 99.5 ? 'all of it' : (pct < 1 ? '<1' : Math.round(pct)) + '% of it');
+      else if (on) note = 'not needed (already covered)';
+      else if (row.need_qty) note = 'would cover ' + (s.have >= row.need_qty ? 'all of it' : 'about ' + Math.round((s.have / row.need_qty) * 100) + '% of what\u2019s needed');
+      else note = '';
+      main.appendChild(rc.el('span', on && u > 0 ? 'ok' : 'muted', note));
+      if (s.expires_in_days != null) {
+        var ex = expiryText(s);
+        main.appendChild(rc.el('span', 'check-exp ' + ex.cls, ex.text));
+      }
+      line.appendChild(main);
+      var btn = rc.el('button', 'use-btn' + (on ? ' on' : ''), on ? 'Using \u2713' : 'Use this');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        if (ticks[s.item_id]) delete ticks[s.item_id]; else ticks[s.item_id] = true;
+        renderCheck();
+      });
+      line.appendChild(btn);
+      box.appendChild(line);
+    });
+    var skip = rc.el('button', 'small', skipped[g.id] ? 'Needed after all' : 'Not needed');
+    skip.type = 'button';
+    skip.addEventListener('click', function () { skipped[g.id] = !skipped[g.id]; renderCheck(); });
+    box.appendChild(skip);
+    return box;
+  }
+
   function checkLine(g, row) {
+    if (row.supply) return supplyBox(g, row);
     var box = rc.el('div', 'check-line status-' + (STATUS[row.status] || ['', ''])[1]);
     var label = (STATUS[row.status] || ['', ''])[0];
     if (row.status === 'to_taste') label = '\u2713 Have';
@@ -172,6 +269,7 @@
     url.searchParams.set('scale', String(f));
     history.replaceState(null, '', url.pathname + url.search);
     skipped = {};
+    using = {};
     load().catch(function (err) { alert(err.message); });
   }
 

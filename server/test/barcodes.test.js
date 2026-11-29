@@ -181,9 +181,22 @@ test('buying with a barcode teaches it: the next lookup brings back this househo
     { ...res.body.product, image_url: undefined },
     {
       source: 'local', name: 'Coke', brand: 'COCA-COLA SERVICES SA/NV', package: '330 ml', image_url: undefined,
-      category: 'nonperishable', location: 'Pantry', tag: 'Drinks', unit: 'cans', purchase_quantity: 12, tracking_mode: 'count',
+      category: 'nonperishable', location: 'Pantry', tag: 'Drinks', unit: 'cans', purchase_quantity: 12, tracking_mode: 'count', equiv_qty: null, equiv_unit: null,
     }
   );
+});
+
+test('a barcode brings back the per-package equivalency set on an earlier purchase', async () => {
+  const bought = await call('POST', '/api/items', { name: 'Shredded cheese', unit: '12 oz', barcode: '0041420000011', equiv_qty: 2, equiv_unit: 'cup' });
+  assert.strictEqual(bought.status, 201, JSON.stringify(bought.body));
+  const first = (await call('GET', '/api/products/0041420000011')).body.product;
+  assert.deepStrictEqual([first.equiv_qty, first.equiv_unit], [2, 'cup']);
+  // Set later, from the edit form: the barcode learns it too.
+  const plain = await call('POST', '/api/items', { name: 'Rice', unit: '2 lb', barcode: '0041420000028' });
+  assert.deepStrictEqual((await call('GET', '/api/products/0041420000028')).body.product.equiv_qty, null);
+  await call('PATCH', `/api/items/${plain.body.id}`, { equiv_qty: 4, equiv_unit: 'cup' });
+  const later = (await call('GET', '/api/products/0041420000028')).body.product;
+  assert.deepStrictEqual([later.equiv_qty, later.equiv_unit], [4, 'cup']);
 });
 
 test('a typed UPC-A finds the same product as the scanned EAN-13 form', async () => {

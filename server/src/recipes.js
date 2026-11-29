@@ -43,6 +43,16 @@ function clean(body) {
     if ((min != null && !(min >= 0)) || (max != null && !(max >= 0)) || (min != null && max < min)) {
       return { error: `Check the amount for "${name}".` };
     }
+    const sources = [];
+    for (const src of Array.isArray(raw.sources) ? raw.sources : []) {
+      const key = src && src.item_key ? String(src.item_key).trim() : '';
+      if (!key) continue;
+      const q = num(src.per_qty);
+      const u = units.normalizeUnit(src.per_unit);
+      if (q == null && !u) { sources.push({ item_key: key, per_qty: null, per_unit: null }); continue; }
+      if (!(q > 0) || !units.UNITS[u]) return { error: `Check what one gives for "${name}": an amount and a measure like tbsp or cup.` };
+      sources.push({ item_key: key, per_qty: q, per_unit: u });
+    }
     ingredients.push({
       raw: raw.raw ? String(raw.raw).trim() : null,
       name,
@@ -53,6 +63,7 @@ function clean(body) {
       note_ref: raw.note_ref ? String(raw.note_ref).trim() : null,
       alternatives: list(raw.alternatives),
       scales_with: raw.scales_with ? String(raw.scales_with).trim() : null,
+      sources,
       always_have: raw.always_have ? 1 : 0,
       item_key: raw.item_key ? String(raw.item_key).trim() : null,
       density: num(raw.density) > 0 ? num(raw.density) : null,
@@ -79,12 +90,12 @@ function clean(body) {
 function writeIngredients(householdId, recipeId, ingredients) {
   const ins = db.prepare(`
     INSERT INTO recipe_ingredients (recipe_id, household_id, position, raw, name, qty_min, qty_max, unit,
-      prep, note_ref, alternatives, scales_with, always_have, item_key, density)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      prep, note_ref, alternatives, scales_with, always_have, item_key, density, sources)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   ingredients.forEach((g, i) => {
     ins.run(recipeId, householdId, i, g.raw, g.name, g.qty_min, g.qty_max, g.unit, g.prep, g.note_ref,
-      json(g.alternatives), g.scales_with, g.always_have, g.item_key, g.density);
+      json(g.alternatives), g.scales_with, g.always_have, g.item_key, g.density, json(g.sources || []));
   });
 }
 
@@ -144,7 +155,7 @@ function getRecipe(householdId, id) {
   const r = db.prepare('SELECT * FROM recipes WHERE id = ? AND household_id = ?').get(id, requireHousehold(householdId));
   if (!r) return null;
   const ingredients = db.prepare('SELECT * FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position').all(id)
-    .map((g) => ({ ...g, always_have: !!g.always_have, alternatives: unjson(g.alternatives, []) }));
+    .map((g) => ({ ...g, always_have: !!g.always_have, alternatives: unjson(g.alternatives, []), sources: unjson(g.sources, []) }));
   return {
     id: r.id, title: r.title, servings: r.servings, servings_basis: r.servings_basis,
     equipment: unjson(r.equipment, []), steps: unjson(r.steps, []), notes: unjson(r.notes, {}),
@@ -250,7 +261,7 @@ function matchItems(g, items) {
 
 // Checks one ingredient (scaled `need`: { qty, unit, name }) against items.
 // status: have | short | missing | cant_compare | always | to_taste
-function checkIngredient(g, factor, items, now) {
+function checkIngredientBase(g, factor, items, now) {
   const base = { id: g.id, name: g.name, unit: g.unit };
   if (g.always_have) return { ...base, status: 'always' };
   const min = g.qty_min == null ? null : g.qty_min * factor;
@@ -308,6 +319,69 @@ function checkIngredient(g, factor, items, now) {
     return out;
   }
   out.status = 'cant_compare';
+  return out;
+}
+
+// How much of the recipe's unit one inventory row can supply, or null when
+// it can't be worked out. With a yield ("1 lemon = 3 tbsp") it's quantity x
+// yield; without, the row's measured amount (12 oz, 750 ml) converted,
+// using the row's own equivalency before the density table.
+function supplyAmount(g, row, density) {
+  const it = row.item;
+  const d = units.equivalencyDensity(it) || density || units.densityFor(it.name) || units.densityFor(g.name);
+  if (row.yield) {
+    return units.convertWithDensity((Number(it.quantity) || 0) * row.yield.qty, row.yield.unit, g.unit, d);
+  }
+  const stock = units.stockAmount(it);
+  if (stock) return units.convertWithDensity(stock.amount, stock.unit, g.unit, d);
+  const gUnit = units.normalizeUnit(g.unit);
+  if (units.dimension(gUnit) === 'count' && (units.normalizeUnit(it.unit) === gUnit || (!gUnit && !it.unit))) return Number(it.quantity) || 0;
+  return null;
+}
+
+// An ingredient that several things can supply (a bottle and lemons for
+// lemon juice) gets `supply`: one entry per inventory row with how much
+// of the need it could cover. The page lets the user tick which to use and
+// shows each one's share. Single plain matches are left as they were.
+function checkIngredient(g, factor, items, now) {
+  const base = checkIngredientBase(g, factor, items, now);
+  if (g.always_have) return base;
+  const explicit = [];
+  for (const src of g.sources || []) {
+    for (const it of items.filter((i) => productKey(i.barcode, i.name) === src.item_key)) {
+      explicit.push({ item: it, yield: src.per_qty ? { qty: src.per_qty, unit: src.per_unit } : null });
+    }
+  }
+  if (!explicit.length) return base;
+  const rows = matchItems(g, items).items.map((it) => ({ item: it, yield: null }));
+  for (const e of explicit) {
+    const at = rows.findIndex((r) => r.item.id === e.item.id);
+    if (at === -1) rows.push(e); else rows[at] = e;
+  }
+  const need = base.need_qty != null ? base.need_qty : (g.qty_max == null ? null : g.qty_max * factor);
+  const supply = rows.map((r) => {
+    const days = daysUntil(r.item.expiration_date, now);
+    return {
+      item_id: r.item.id, name: r.item.name, unit: r.item.unit, quantity: r.item.quantity, location: r.item.location,
+      yield: r.yield, have: supplyAmount(g, r, g.density), have_unit: g.unit,
+      expires_in_days: days, expiry: days == null ? null : days < 0 ? 'expired' : days <= EXPIRING_DAYS ? 'soon' : 'ok',
+    };
+  }).sort((a, b) => (a.expires_in_days == null) - (b.expires_in_days == null) || a.expires_in_days - b.expires_in_days);
+  const out = { ...base, supply, need_qty: need };
+  const known = supply.filter((s) => s.have != null);
+  if (!known.length || need == null) {
+    if (base.status === 'missing') out.status = 'cant_compare';
+    return out;
+  }
+  const total = known.reduce((s, r) => s + r.have, 0);
+  out.usage = { used: need, have: total, unit: g.unit, percent_of_package: null, percent_of_stock: total ? (need / total) * 100 : null };
+  out.status = need <= total + 1e-9 ? 'have' : 'short';
+  if (out.status === 'short') { out.short_by = need - total; out.short_by_display = need - total; } else { delete out.short_by; delete out.short_by_display; }
+  delete out.suggested;
+  const soonest = supply.map((s) => s.expires_in_days).filter((d) => d != null).sort((a, b) => a - b)[0];
+  out.expires_in_days = soonest == null ? null : soonest;
+  out.expiry = soonest == null ? null : soonest < 0 ? 'expired' : soonest <= EXPIRING_DAYS ? 'soon' : 'ok';
+  if (!out.matched) out.matched = { id: supply[0].item_id, name: supply[0].name, unit: supply[0].unit, quantity: supply[0].quantity, location: supply[0].location };
   return out;
 }
 

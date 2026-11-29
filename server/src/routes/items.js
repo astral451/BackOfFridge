@@ -215,7 +215,10 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
   if (updates.location) store.ensureName(req.householdId, 'locations', updates.location);
   if (updates.tag) store.ensureName(req.householdId, 'tags', updates.tag);
   // Adding a barcode to an existing item teaches it too.
-  if (updates.barcode) store.rememberProduct(req.householdId, row);
+  // Changing the equivalency of an item with a barcode teaches that too.
+  if (updates.barcode || (row.barcode && (updates.equiv_qty !== undefined || updates.equiv_unit !== undefined))) {
+    store.rememberProduct(req.householdId, row);
+  }
 
   const changedFields = Object.keys(updates);
   const onlyFillPercentChanged = changedFields.length === 1 && updates.fill_percent !== undefined;

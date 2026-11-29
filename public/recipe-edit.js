@@ -78,6 +78,23 @@
     return wrap;
   }
 
+  // Inventory items a source can be (loaded once): [{ key, label }].
+  var sourceItems = [];
+  function itemKey(it) { return it.barcode ? it.barcode : 'name:' + String(it.name || '').trim().toLowerCase(); }
+  function loadSourceItems() {
+    return rc.apiFetch('/items?status=active').then(function (items) {
+      var seen = {};
+      sourceItems = [];
+      items.forEach(function (it) {
+        var k = itemKey(it);
+        if (seen[k]) return;
+        seen[k] = true;
+        sourceItems.push({ key: k, label: it.name + (it.unit ? ' (' + it.unit + ')' : '') });
+      });
+      sourceItems.sort(function (a, b) { return a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1; });
+    }).catch(function () {});
+  }
+
   function input(cls, ph, label, type) {
     var i = rc.el('input', cls);
     i.type = 'text';
@@ -130,6 +147,65 @@
     row.appendChild(prep);
     row.appendChild(alt);
     row.appendChild(always);
+    // Other things that can supply this ingredient (lemons for lemon juice).
+    var srcWrap = rc.el('div', 'src-edit');
+    var srcRows = rc.el('div', 'src-rows');
+    var addSrc = rc.el('button', 'small', '+ another thing that can supply this');
+    addSrc.type = 'button';
+    function addSource(src) {
+      src = src || {};
+      var r = rc.el('div', 'src-edit-row');
+      var pick = rc.el('select', 'src-item');
+      pick.setAttribute('aria-label', 'Inventory item that can supply this');
+      var none = rc.el('option', null, 'Pick an item\u2026');
+      none.value = '';
+      pick.appendChild(none);
+      var found = false;
+      sourceItems.forEach(function (it) {
+        var o = rc.el('option', null, it.label);
+        o.value = it.key;
+        if (it.key === src.item_key) found = true;
+        pick.appendChild(o);
+      });
+      if (src.item_key && !found) { // not in stock right now: keep it
+        var keep = rc.el('option', null, src.item_key.replace(/^name:/, '') + ' (not in stock)');
+        keep.value = src.item_key;
+        pick.appendChild(keep);
+      }
+      pick.value = src.item_key || '';
+      var per = rc.el('div', 'src-yield');
+      per.appendChild(rc.el('span', 'muted', 'Each one gives'));
+      var qty = amountPicker('Each one gives');
+      var yunit = unitPicker();
+      qty.set(src.per_qty);
+      yunit.set(src.per_unit);
+      per.appendChild(qty);
+      per.appendChild(yunit);
+      var hint = rc.el('div', 'equiv-hint', 'Leave blank for something measured, like a bottle. For lemons: 1 lemon gives 3 tbsp.');
+      var del2 = rc.el('button', 'row-icon-btn', '\u2715');
+      del2.type = 'button';
+      del2.setAttribute('aria-label', 'Remove this source');
+      del2.addEventListener('click', function () { r.remove(); });
+      r._get = function () {
+        var q = qty.get();
+        var u = yunit.get();
+        if (!pick.value) return null;
+        if (q === null) throw new Error('Check what one ' + pick.options[pick.selectedIndex].text + ' gives.');
+        return { item_key: pick.value, per_qty: q === undefined ? null : q, per_unit: q === undefined ? null : u };
+      };
+      var head = rc.el('div', 'src-edit-head');
+      head.appendChild(pick);
+      head.appendChild(del2);
+      r.appendChild(head);
+      r.appendChild(per);
+      r.appendChild(hint);
+      srcRows.appendChild(r);
+    }
+    addSrc.addEventListener('click', function () { addSource(); });
+    srcWrap.appendChild(srcRows);
+    srcWrap.appendChild(addSrc);
+    row.appendChild(srcWrap);
+    (g.sources || []).forEach(addSource);
     row._keep = { raw: g.raw, note_ref: g.note_ref, scales_with: g.scales_with, item_key: g.item_key, density: g.density };
     row._get = function () {
       var lo = amt.get();
@@ -140,6 +216,7 @@
         name: name.value.trim(), qty_min: lo, qty_max: hi === undefined || hi === null ? lo : hi, unit: unit.get(),
         prep: prep.value.trim(), always_have: cb.checked,
         alternatives: alt.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+        sources: Array.prototype.map.call(srcRows.children, function (r) { return r._get(); }).filter(Boolean),
       });
       return out;
     };
@@ -166,11 +243,13 @@
   }
 
   rc.start(function () {
-    if (id) {
-      rc.apiFetch('/recipes/' + encodeURIComponent(id)).then(fill).catch(function (err) { alert(err.message); });
-    } else {
-      for (var i = 0; i < 4; i++) addRow();
-    }
+    loadSourceItems().then(function () {
+      if (id) {
+        rc.apiFetch('/recipes/' + encodeURIComponent(id)).then(fill).catch(function (err) { alert(err.message); });
+      } else {
+        for (var i = 0; i < 4; i++) addRow();
+      }
+    });
   });
 
   document.getElementById('recipeForm').addEventListener('submit', function (e) {

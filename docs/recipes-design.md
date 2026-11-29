@@ -164,7 +164,7 @@ dictation-friendly) comes first; paste import second.
   column exists; there is no UI for it yet.
 - The standalone converter was removed from the Recipes page (2026-11-29, user's call); conversion happens inside the inventory check.
 - **Equivalency per package** (migration 008, `items.equiv_qty`/`equiv_unit`): a 12 oz bag of cheese labelled "2 cups" is stored per package, not for the whole quantity. Set under More details on the item form (Edit and Buy again carry it). Recipes derive that item's own density from it, ahead of the built-in table.
-- **Several things that could supply one ingredient** (bottled lemon juice or squeezed lemons): user's judgement; the display is tricky, so three mockups are in `docs/mockups/on-hand-sources.html`. Not built.
+- **Several things that could supply one ingredient** (bottled lemon juice or squeezed lemons): user's judgement; the display is tricky, so three mockups are in `docs/mockups/on-hand-sources.html`. Layout A chosen and built (below).
 
 ## What shipped
 
@@ -180,3 +180,25 @@ rebuild). Tests: `units.test.js`, `recipes.test.js`, isolation endpoints.
 
 Not done: paste import, ingredient density UI, non-linear scaling rules,
 "cooked it" deducting inventory, photos.
+
+## Several sources for one ingredient (built 2026-11-29, layout A)
+
+- Migration 009: `recipe_ingredients.sources` (JSON `[{ item_key, per_qty,
+  per_unit }]`) and `products.equiv_qty/equiv_unit`.
+- On the entry page each ingredient can list other inventory items that can
+  supply it, with an optional yield for ONE of them ("1 lemon gives 3 tbsp").
+  A measured item (a bottle) needs no yield. The yield is the user's own
+  judgement.
+- The check returns `supply`: one row per inventory item, soonest to expire
+  first, each with how much of the recipe's unit it could supply (`have`).
+  Status counts them together.
+- The recipe page shows each source with a bar (how much of what you have
+  would be used), its expiry, and a **Use this** you can tick on several.
+  The ticked ones fill the need in order: the first is used up, then the
+  next is used in part. Default ticks: soonest-to-expire until covered.
+  Ticks are not saved; they reset on scaling.
+- The barcode now remembers the per-package equivalency like unit/location:
+  scanning it again fills it in; changing it on an item with a barcode
+  updates the product.
+- Not done: ticks feeding the shopping list and the future "cooked it"
+  deduction (the shopping list still uses what's short in total).

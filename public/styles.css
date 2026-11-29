@@ -1289,3 +1289,24 @@ a.trip-row { text-decoration: none; }
 .equiv-row input { flex: 1; min-width: 0; }
 .equiv-row select { flex: 2; min-width: 0; }
 .equiv-hint { font-size: 0.78rem; color: var(--muted); }
+
+/* Several sources for one ingredient (recipe.js, supplyBox) */
+.check-line.supply { display: flex; flex-direction: column; gap: 2px; }
+.sup-ok { color: var(--accent); }
+.sup-warn { color: var(--warn-text); }
+.check-line .src { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.check-line .src-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.check-line .muted { color: var(--muted); }
+.check-line .ok { color: var(--accent); font-weight: 600; }
+.check-line .bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; margin: 4px 0 2px; }
+.check-line .bar i { display: block; height: 100%; background: var(--accent); }
+.use-btn { flex: 0 0 auto; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600; font-size: 0.85rem; }
+.use-btn.on { background: var(--accent); color: var(--accent-ink); }
+
+.src-edit { display: flex; flex-direction: column; gap: 6px; }
+.src-edit-row { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px dashed var(--border); border-radius: 10px; }
+.src-edit-head { display: flex; gap: 6px; }
+.src-edit-head select { flex: 1; min-width: 0; }
+.src-yield { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.src-yield .amt-pick, .src-yield .unit-pick { flex: 1 1 7em; }
+.recipe-form .muted { color: var(--muted); font-size: 0.85rem; }

@@ -76,7 +76,7 @@ const DENSITY = [
   ['flour', 0.53], ['cornstarch', 0.54], ['baking powder', 0.9], ['baking soda', 1.1],
   ['cocoa', 0.45], ['oats', 0.34], ['rice', 0.85], ['breadcrumbs', 0.45],
   ['butter', 0.96], ['shortening', 0.88], ['olive oil', 0.91], ['oil', 0.92],
-  ['honey', 1.42], ['maple syrup', 1.33], ['syrup', 1.33], ['molasses', 1.4],
+  ['honey', 1.42], ['juice', 1.04], ['maple syrup', 1.33], ['syrup', 1.33], ['molasses', 1.4],
   ['milk', 1.03], ['cream', 1.0], ['yogurt', 1.03], ['sour cream', 1.0],
   ['broth', 1.0], ['stock', 1.0], ['water', 1.0], ['wine', 0.99], ['vinegar', 1.01],
   ['soy sauce', 1.15], ['ketchup', 1.15], ['mustard', 1.05], ['mayonnaise', 0.95],

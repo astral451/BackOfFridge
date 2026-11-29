@@ -199,13 +199,14 @@ function cacheProductLookup(householdId, barcode, { name, brand, package: pkg, i
 function rememberProduct(householdId, item) {
   db.prepare(`
     INSERT INTO products (household_id, barcode, name, category, location, tag, unit,
-      purchase_quantity, tracking_mode, source)
+      purchase_quantity, tracking_mode, equiv_qty, equiv_unit, source)
     VALUES (@household_id, @barcode, @name, @category, @location, @tag, @unit,
-      @purchase_quantity, @tracking_mode, 'local')
+      @purchase_quantity, @tracking_mode, @equiv_qty, @equiv_unit, 'local')
     ON CONFLICT (household_id, barcode) DO UPDATE SET
       name = excluded.name, category = excluded.category, location = excluded.location,
       tag = excluded.tag, unit = excluded.unit, purchase_quantity = excluded.purchase_quantity,
-      tracking_mode = excluded.tracking_mode, source = 'local', updated_at = datetime('now')
+      tracking_mode = excluded.tracking_mode, equiv_qty = excluded.equiv_qty, equiv_unit = excluded.equiv_unit,
+      source = 'local', updated_at = datetime('now')
   `).run({
     household_id: requireHousehold(householdId),
     barcode: item.barcode,
@@ -216,6 +217,8 @@ function rememberProduct(householdId, item) {
     unit: item.unit,
     purchase_quantity: item.purchased_quantity != null ? item.purchased_quantity : item.quantity,
     tracking_mode: item.tracking_mode,
+    equiv_qty: item.equiv_qty != null ? item.equiv_qty : null,
+    equiv_unit: item.equiv_unit != null ? item.equiv_unit : null,
   });
   return getProduct(householdId, item.barcode);
 }

@@ -2081,6 +2081,7 @@
       document.getElementById('f-tag-select').value = p.tag || '';
       document.getElementById('f-tag-new').classList.add('hidden');
       document.getElementById('f-unit').value = p.unit || '';
+      setEquivFields(p.equiv_qty, p.equiv_unit);
       document.getElementById('f-quantity').value = p.purchase_quantity > 0 ? p.purchase_quantity : 1;
       syncQtyUnit();
       if (p.tracking_mode === 'fill_level') {

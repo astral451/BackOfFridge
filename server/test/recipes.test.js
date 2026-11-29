@@ -234,6 +234,36 @@ test('equivalency per package: the household figure beats the built-in density',
   assert.deepStrictEqual([cleared.body.equiv_qty, cleared.body.equiv_unit], [null, null]);
 });
 
+test('several sources for one ingredient: bottle and lemons, each with its own share', async () => {
+  await addItem({ name: 'Lemon juice', quantity: 1, unit: '10 oz', expiration_date: iso(90) });
+  await addItem({ name: 'Lemons', quantity: 3, unit: '', expiration_date: iso(4) });
+  const bad = await call('POST', '/api/recipes', { title: 'x', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', per_qty: 3 }] }] });
+  assert.strictEqual(bad.status, 400); // a yield needs a measure
+  const made = await call('POST', '/api/recipes', {
+    title: 'Lemonade', ingredients: [{ name: 'lemon juice', qty: 1, unit: 'cup', sources: [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }] }],
+  });
+  assert.strictEqual(made.status, 201);
+  assert.deepStrictEqual(made.body.ingredients[0].sources, [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }]);
+  const row = (await call('GET', `/api/recipes/${made.body.id}/check`)).body.rows[0];
+  assert.strictEqual(row.supply.length, 2);
+  // Soonest to expire first: lemons (4 days), then the bottle.
+  assert.deepStrictEqual(row.supply.map((s) => s.name), ['Lemons', 'Lemon juice']);
+  const [lemons, bottle] = row.supply;
+  assert.ok(Math.abs(lemons.have - 9 / 16) < 0.001); // 3 x 3 tbsp, in cups
+  assert.ok(bottle.have > 1.1 && bottle.have < 1.2); // 10 oz of juice, in cups
+  assert.strictEqual(row.status, 'have');
+  assert.strictEqual(row.expires_in_days, 4);
+  // Two cups: together they are not enough.
+  const twice = (await call('GET', `/api/recipes/${made.body.id}/check?scale=2`)).body.rows[0];
+  assert.strictEqual(twice.status, 'short');
+  assert.ok(twice.short_by > 0.2 && twice.short_by < 0.4);
+  // Lemons alone (no bottle in the house) still count; not "missing".
+  const solo = await call('POST', '/api/recipes', { title: 'Zest', ingredients: [{ name: 'fresh juice', qty: 3, unit: 'tbsp', sources: [{ item_key: 'name:lemons', per_qty: 3, per_unit: 'tbsp' }] }] });
+  const sr = (await call('GET', `/api/recipes/${solo.body.id}/check`)).body.rows[0];
+  assert.strictEqual(sr.status, 'have');
+  assert.strictEqual(sr.supply.length, 1);
+});
+
 test('deleting a recipe removes its ingredients', async () => {
   const made = await call('POST', '/api/recipes', { title: 'Temp', ingredients: [{ name: 'x', qty: 1, unit: '' }] });
   assert.strictEqual((await call('DELETE', `/api/recipes/${made.body.id}`)).status, 204);
