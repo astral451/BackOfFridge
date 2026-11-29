@@ -106,9 +106,10 @@
       var pw = p.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
       return words.every(function (w) { return pw.some(function (x) { return x.indexOf(w) === 0; }); });
     }).sort(function (a, b) {
+      // In stock first; things used up only after (or alone, when none match in stock).
       var aa = a.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
       var bb = b.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
-      return aa - bb || (a.active === b.active ? 0 : a.active ? -1 : 1);
+      return (b.active - a.active) || aa - bb;
     }).slice(0, max || 6);
   }
 
@@ -236,13 +237,14 @@
       function showList() {
         var text = search.value.trim();
         list.textContent = '';
-        var hits = text ? matchProducts(text, sourceItems, 8) : sourceItems.slice(0, 8);
+        var hits = text ? matchProducts(text, products, 8) : sourceItems.slice(0, 8);
         if (!hits.length) {
-          list.appendChild(rc.el('li', 'pick muted', text ? 'Nothing in stock matches \u201c' + text + '\u201d' : 'Nothing in stock'));
+          list.appendChild(rc.el('li', 'pick muted', text ? 'Nothing you\u2019ve bought matches \u201c' + text + '\u201d' : 'Nothing in stock'));
         }
         hits.forEach(function (p) {
           var li = rc.el('li', 'pick');
           li.appendChild(rc.el('strong', null, p.name));
+          if (!p.active) li.appendChild(rc.el('span', 'muted', ' \u2014 not in stock'));
           li.addEventListener('pointerdown', function (e) {
             e.preventDefault();
             chosen = { key: p.key, name: p.name };
