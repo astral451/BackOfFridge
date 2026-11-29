@@ -2523,7 +2523,17 @@
   // "Start shopping" on the shopping list lands here (#trip); a row on a
   // past trip opens that item's Edit (#edit=<id>).
   var editMatch = window.location.hash.match(/^#edit=(\d+)$/);
-  if (window.location.hash === '#trip') {
+  // A recipe's "Found it" opens the purchase form with the name filled in
+  // (#add=<name>), so an ingredient that was never logged goes in as an item.
+  var addMatch = window.location.hash.match(/^#add=(.+)$/);
+  if (addMatch) {
+    history.replaceState(null, '', window.location.pathname);
+    openSheet();
+    setAddMode();
+    document.getElementById('f-name').value = decodeURIComponent(addMatch[1]).trim();
+    document.getElementById('f-purchase').value = new Date().toISOString().slice(0, 10);
+    expandMoreFields();
+  } else if (window.location.hash === '#trip') {
     history.replaceState(null, '', window.location.pathname);
     showTripView();
   } else if (editMatch) {

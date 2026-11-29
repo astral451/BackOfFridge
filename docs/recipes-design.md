@@ -1,6 +1,6 @@
 # Recipe storage: design
 
-Status: **design, not built.** Drafted 2026-11-29 on `claude/recipe-storage`.
+Status: **steps 1-5 built (manual entry)** on `claude/recipe-storage`, 2026-11-29; paste import (step 6) not yet. Drafted the same day.
 Builds on step 1 of `recipes-and-prices.md`. Fixture: `recipes/roasted-turkey-breast.json`.
 
 ## Goals
@@ -142,3 +142,39 @@ dictation-friendly) comes first; paste import second.
 - Should "have enough" count items near expiry, or ignore expired ones?
 - Recipe photos (reuse the photo-upload plumbing) or text only?
 - Sharing: household-only (as proposed), or also exportable as JSON/PDF to send?
+
+## Decisions (2026-11-29, from the user)
+
+- **Manual entry first.** First test recipe: cabbage and polska sausage.
+- **Always on hand** is a per-ingredient checkbox (tap water). Salt and other
+  bought things are logged and tracked like any item, so they're checked
+  against inventory. (Replaces the "pantry staples list" question.)
+- **Expiry is flagged, not blocked:** the check says "expires in N days" or
+  "expired N days ago" and the user decides whether to use it or replace it.
+  Expired items still count as in stock.
+- **Text only for now; a photo of the finished dish** on the recipe page is a
+  wanted follow-up.
+- **Weight and volume conversion is first-class.** Barcodes often give grams
+  or ml, recipes use tbsp and cups. `units.js` converts g/oz/lb/kg and
+  ml/fl oz/cup/tbsp/tsp, and bridges volume to weight with a density table
+  (salt, flour, sugar, butter, milk, oil...). For a sized item ("12 oz") the
+  check shows how much the recipe takes in the item's own measure and the
+  percent of the package ("2 tbsp = 1.2 oz, 10% of a 12 oz"). No density
+  known: no guess ("check by eye"). A per-ingredient `density` override
+  column exists; there is no UI for it yet.
+- A standalone converter is on the Recipes page (`GET /api/recipes/convert`).
+
+## What shipped
+
+Migration 007 (`recipes`, `recipe_ingredients`), `src/units.js`,
+`src/recipes.js`, `routes/recipes.js`; pages `recipes.html` (list +
+converter), `recipe-edit.html` (manual entry), `recipe.html` (view, scale
+x1/2, x2, x3 or for N servings, inventory check, Found it, Not needed,
+"Put what's missing on the shopping list", Print / PDF via the browser).
+"Found it" opens the purchase form with the name filled (`index.html#add=`).
+Missing rows go on the shopping list as source `manual` (the `trip_entries`
+CHECK allows only four sources; a `recipe` source would need a table
+rebuild). Tests: `units.test.js`, `recipes.test.js`, isolation endpoints.
+
+Not done: paste import, ingredient density UI, non-linear scaling rules,
+"cooked it" deducting inventory, photos.

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Recipes</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Recipes</h1>
+    <a href="index.html">&larr; Inventory</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+  <main class="recipe-page">
+    <div class="section-head">
+      <h3>Your recipes</h3>
+      <a class="recipe-btn" href="recipe-edit.html">+ New recipe</a>
+    </div>
+    <p id="recipesEmpty" class="trip-empty" hidden>No recipes yet. Add one with the button above.</p>
+    <ul id="recipeList" class="plain-rows"></ul>
+
+    <section class="card-section">
+      <div class="section-head"><h3>Convert</h3></div>
+      <form id="convForm" class="conv-form">
+        <input id="convQty" type="text" inputmode="decimal" placeholder="Amount" aria-label="Amount" autocomplete="off">
+        <input id="convFrom" type="text" list="convUnits" placeholder="from (g, tbsp...)" aria-label="From unit" autocomplete="off">
+        <input id="convTo" type="text" list="convUnits" placeholder="to (oz...)" aria-label="To unit" autocomplete="off">
+        <input id="convName" type="text" placeholder="of what? (salt, flour...)" aria-label="Ingredient, for volume to weight" autocomplete="off">
+        <button type="submit">Convert</button>
+      </form>
+      <p id="convOut" class="conv-out" role="status"></p>
+      <p class="section-hint">Between volume (cups, tbsp) and weight (oz, g) the ingredient matters, so name it.</p>
+      <datalist id="convUnits"><option value="g"><option value="kg"><option value="oz"><option value="lb"><option value="ml"><option value="l"><option value="fl oz"><option value="tsp"><option value="tbsp"><option value="cup"><option value="pt"><option value="qt"><option value="gal"></datalist>
+    </section>
+  </main>
+  <script src="connection.js"></script>
+  <script src="rcommon.js"></script>
+  <script src="recipes.js"></script>
+</body>
+</html>

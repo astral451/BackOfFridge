@@ -46,8 +46,14 @@ router.get('/:id', (req, res) => {
 });
 
 router.put('/:id', requirePermission('items:write'), (req, res) => {
-  if (!found(req, res)) return;
-  const { error, value } = recipes.clean(req.body || {});
+  const old = found(req, res);
+  if (!old) return;
+  // Fields the edit form doesn't show are kept unless the client sends them.
+  const body = { ...(req.body || {}) };
+  for (const k of ['equipment', 'timing', 'nutrition', 'servings_basis']) {
+    if (!(k in body)) body[k] = old[k];
+  }
+  const { error, value } = recipes.clean(body);
   if (error) return res.status(400).json({ error });
   res.json(recipes.replaceRecipe(req.householdId, Number(req.params.id), value));
 });

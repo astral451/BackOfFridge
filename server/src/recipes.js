@@ -290,7 +290,10 @@ function checkIngredient(g, factor, items, now) {
     const total = best.per.reduce((s, p) => s + (p.stock ? (units.convert(p.stock.amount, p.stock.unit, first.use.unit) ?? 0) : 0), 0);
     out.usage = { ...first.use, have: total, percent_of_stock: total ? (first.use.used / total) * 100 : null };
     out.status = first.use.used <= total + 1e-9 ? 'have' : 'short';
-    if (out.status === 'short') out.short_by = need * (1 - total / first.use.used);
+    if (out.status === 'short') {
+      out.short_by = need * (1 - total / first.use.used); // in the recipe's unit, for the shopping list
+      out.short_by_display = first.use.used - total; // in the item's measure, for the page
+    }
     return out;
   }
   // Counts ("3 cloves", "2 eggs"): compare when the item is counted in the same word, else just "have some".
