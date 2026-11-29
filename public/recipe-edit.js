@@ -12,9 +12,11 @@
     ['clove', 'clove'], ['can', 'can'], ['slice', 'slice'], ['stick', 'stick'], ['head', 'head'],
     ['bunch', 'bunch'], ['pinch', 'pinch'], ['dash', 'dash'], ['piece', 'piece']
   ];
-  var WHOLES = ['', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '12', '15', '16', '20', '24'];
-  var FRACTIONS = [['', ''], ['0.125', '1/8'], ['0.25', '1/4'], ['0.3333333333', '1/3'], ['0.375', '3/8'], ['0.5', '1/2'],
-    ['0.625', '5/8'], ['0.6666666667', '2/3'], ['0.75', '3/4'], ['0.875', '7/8']];
+  // One list of the amounts recipes use most; "Other..." types the rest.
+  var AMOUNTS = [['', '\u2014'], ['0.125', '1/8'], ['0.25', '1/4'], ['0.3333333333', '1/3'], ['0.375', '3/8'], ['0.5', '1/2'],
+    ['0.6666666667', '2/3'], ['0.75', '3/4'], ['1', '1'], ['1.25', '1 1/4'], ['1.3333333333', '1 1/3'], ['1.5', '1 1/2'],
+    ['1.75', '1 3/4'], ['2', '2'], ['2.5', '2 1/2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['8', '8'], ['10', '10'],
+    ['12', '12'], ['other', 'Other\u2026']];
 
   function select(cls, label, options) {
     var sel = rc.el('select', cls);
@@ -27,37 +29,31 @@
     return sel;
   }
 
-  // One amount: a whole-number list and a fraction list ("1" + "1/2"), with
-  // "Other..." for anything else (2 1/2 is 2 + 1/2; 18 is typed).
   function amountPicker(label) {
     var box = rc.el('span', 'amt-pick');
-    var whole = select('amt-whole', label + ' (whole)', WHOLES.map(function (w) { return [w, w === '' ? '—' : w]; }).concat([['other', 'Other…']]));
-    var frac = select('amt-frac', label + ' (fraction)', FRACTIONS.map(function (f) { return [f[0], f[1] || '—']; }));
+    var sel = select('amt-whole', label, AMOUNTS);
     var other = rc.el('input', 'amt-other');
     other.type = 'text';
     other.setAttribute('inputmode', 'decimal');
     other.setAttribute('aria-label', label + ' (typed)');
     other.placeholder = 'e.g. 18';
     other.hidden = true;
-    whole.addEventListener('change', function () { other.hidden = whole.value !== 'other'; if (!other.hidden) other.focus(); });
-    box.appendChild(whole); box.appendChild(frac); box.appendChild(other);
+    sel.addEventListener('change', function () { other.hidden = sel.value !== 'other'; if (!other.hidden) other.focus(); });
+    box.appendChild(sel); box.appendChild(other);
+    // number, undefined (left blank: to taste) or null (typed something unreadable)
     box.get = function () {
-      if (whole.value === 'other') {
+      if (sel.value === '') return undefined;
+      if (sel.value === 'other') {
         var n = rc.parseAmount(other.value);
         return n === null || n.min == null ? null : n.min;
       }
-      var w = whole.value === '' ? 0 : parseFloat(whole.value);
-      var f = frac.value === '' ? 0 : parseFloat(frac.value);
-      return whole.value === '' && frac.value === '' ? undefined : w + f;
+      return parseFloat(sel.value);
     };
     box.set = function (n) {
       if (n == null) return;
-      var w = Math.floor(n + 1e-9);
-      var f = n - w;
-      var fm = FRACTIONS.filter(function (x) { return x[0] !== '' && Math.abs(parseFloat(x[0]) - f) < 0.02; })[0];
-      if (f < 0.02 && WHOLES.indexOf(String(w)) !== -1) { whole.value = String(w); return; }
-      if (fm && WHOLES.indexOf(String(w)) !== -1) { whole.value = String(w); frac.value = fm[0]; return; }
-      whole.value = 'other'; other.hidden = false; other.value = rc.fmt(n);
+      var hit = AMOUNTS.filter(function (x) { return x[0] !== '' && x[0] !== 'other' && Math.abs(parseFloat(x[0]) - n) < 0.002; })[0];
+      if (hit) { sel.value = hit[0]; return; }
+      sel.value = 'other'; other.hidden = false; other.value = rc.fmt(n);
     };
     return box;
   }
