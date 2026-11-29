@@ -1,5 +1,6 @@
 const express = require('express');
 const recipes = require('../recipes');
+const cooking = require('../cooking');
 const trips = require('../trips');
 const { requirePermission } = require('../permissions');
 const { log } = require('../logger');
@@ -116,6 +117,43 @@ router.post('/:id/missing-to-list', requirePermission('items:write'), (req, res)
   }
   if (added) log(`RECIPE "${r.title}": ${added} missing item(s) put on the shopping list by ${req.username} (household ${req.householdId})`);
   res.json({ added, already, names });
+});
+
+// POST /api/recipes/:id/cook-plan?scale=2 - body { using: { ingId: [itemId] } }
+// (the "Use this" ticks; omitted -> soonest to expire). The review before
+// "Cooked it": what would come off which item. Changes nothing.
+router.post('/:id/cook-plan', (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  res.json(cooking.plan(req.householdId, r, f.factor, (req.body && req.body.using) || {}));
+});
+
+// POST /api/recipes/:id/cooked?scale=2 - body { lines: [{ item_id, deduct }] }
+// takes the reviewed amounts off inventory (deduct in the item's own units;
+// 0 skips). Returns { event_id, items }; undo with /cooked/:eventId/undo.
+router.post('/:id/cooked', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  const lines = req.body && req.body.lines;
+  if (!Array.isArray(lines) || lines.some((l) => !l || !Number.isInteger(Number(l.item_id)) || !(Number(l.deduct) >= 0))) {
+    return res.status(400).json({ error: 'lines must be [{ item_id, deduct }] with deduct 0 or more' });
+  }
+  const out = cooking.apply(req.householdId, r, f.factor, lines, req.username);
+  if (out.error) return res.status(409).json({ error: out.error });
+  log(`COOKED "${r.title}" x${f.factor}: ${out.items.length} item(s) taken off by ${req.username} (household ${req.householdId})`);
+  res.json(out);
+});
+
+// POST /api/recipes/cooked/:eventId/undo - puts everything one "Cooked it" took back.
+router.post('/cooked/:eventId/undo', requirePermission('items:write'), (req, res) => {
+  const out = cooking.undo(req.householdId, Number(req.params.eventId), req.username);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  log(`COOKED UNDONE (event ${req.params.eventId}) by ${req.username} (household ${req.householdId})`);
+  res.json(out);
 });
 
 module.exports = router;

@@ -806,7 +806,7 @@
   // "12 cans" for a count item. For a fill-level item, the open unit's
   // percentage plus any full ones behind it: "40%", or "40% + 1 full".
   function quantityLabel(item) {
-    if (item.tracking_mode !== 'fill_level') return item.quantity + (item.unit ? ' ' + item.unit : '');
+    if (item.tracking_mode !== 'fill_level') return Math.round(item.quantity * 100) / 100 + (item.unit ? ' ' + item.unit : '');
     var label = (item.fill_percent != null ? item.fill_percent : 100) + '%';
     if (item.quantity > 1) label += ' + ' + (item.quantity - 1) + ' full';
     return label;

@@ -2,6 +2,16 @@
 
 ## Shipped
 
+- Recipe cooking screen (`recipe-prep.html`): large phone-first view with
+  ingredients and steps that tick off (remembered per recipe and scale),
+  scaling, step timers from times in the text ("10 to 15 minutes"), keep-awake
+  (Wake Lock). **Cooked it** opens a review of what comes off which item
+  (the "Use this" ticks decide the sources): exact share, round up, skip or a
+  typed amount per line, tiny amounts flagged. Sized items drop by a fraction
+  of a package, fill-level items lower the open unit's percentage and roll to
+  the next, counted things (lemons) take whole units. Each item gets a
+  `consumed` event carrying the recipe, plus one `cooked` event; one tap
+  undoes the whole thing (items changed since are left alone).
 - Log a purchase: name, category (perishable/nonperishable), location (free
   text), quantity, unit, purchase date, expiration date, notes.
 - Track status: active / consumed / thrown_out.

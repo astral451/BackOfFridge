@@ -234,3 +234,21 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
   limited to items in stock, instead of a long list.
 - `sources` JSON is now `[{ item_key, from_qty, from_unit, to_qty, to_unit }]`
   (migration 009's column, new shape; nothing had shipped with the old one).
+
+## Cooking screen and "Cooked it" (built 2026-11-29)
+
+`recipe-prep.html/js` (same `?id=&scale=`), `server/src/cooking.js`, routes
+`POST /api/recipes/:id/cook-plan`, `POST /api/recipes/:id/cooked`,
+`POST /api/recipes/cooked/:eventId/undo`.
+
+- Ticks from recipe.html are kept in localStorage (`bof.using.<id>.<scale>`);
+  without them the sources that expire soonest are used. Progress ticks and
+  timers are also localStorage.
+- `allocate()` now lives on the server too (tested); recipe.js keeps its copy
+  for the display.
+- Deduction = fraction of what the item holds x packages held. Tiny (<5% of a
+  package) lines are flagged; the user picks exact / round up / skip / typed.
+- The `cooked` event detail holds each item's before and after state; undo
+  restores only items still in their after state.
+- Not done: ticks are not on the server; the item's own single-slot undo is
+  overwritten by a later cooked/consume as before.

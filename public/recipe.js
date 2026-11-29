@@ -8,6 +8,26 @@
   var skipped = {}; // ingredient ids marked "not needed" this time
   var using = {}; // ingredient id -> { item id: true } for the sources ticked "Use this"
 
+  // The ticks are remembered per recipe and scale so the cooking screen
+  // (recipe-prep.js) takes "Cooked it" from the same sources.
+  function saveUsing() {
+    try {
+      var out = {};
+      Object.keys(using).forEach(function (k) { out[k] = Object.keys(using[k]).map(Number); });
+      localStorage.setItem('bof.using.' + id + '.' + factor, JSON.stringify(out));
+    } catch (e) {}
+  }
+  function loadUsing() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('bof.using.' + id + '.' + factor) || 'null');
+      using = {};
+      if (saved) Object.keys(saved).forEach(function (k) {
+        using[k] = {};
+        saved[k].forEach(function (itemId) { using[k][itemId] = true; });
+      });
+    } catch (e) { using = {}; }
+  }
+
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
   function expiryText(row) {
@@ -48,6 +68,7 @@
     document.getElementById('rTitle').textContent = recipe.title;
     document.title = 'BackOfFridge - ' + recipe.title;
     document.getElementById('editLink').href = 'recipe-edit.html?id=' + recipe.id;
+    document.getElementById('cookLink').href = 'recipe-prep.html?id=' + recipe.id + '&scale=' + factor;
     var meta = [];
     if (recipe.servings) meta.push('serves ' + rc.fmt(recipe.servings) + (factor !== 1 ? ' (scaled \u00d7' + rc.fmt(factor) + ')' : ''));
     if (recipe.servings_basis) meta.push(recipe.servings_basis);
@@ -174,6 +195,7 @@
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.addEventListener('click', function () {
         if (ticks[s.item_id]) delete ticks[s.item_id]; else ticks[s.item_id] = true;
+        saveUsing();
         renderCheck();
       });
       line.appendChild(btn);
@@ -277,7 +299,7 @@
     url.searchParams.set('scale', String(f));
     history.replaceState(null, '', url.pathname + url.search);
     skipped = {};
-    using = {};
+    loadUsing();
     load().catch(function (err) { alert(err.message); });
   }
 
@@ -307,6 +329,7 @@
   });
 
   rc.start(function () {
+    loadUsing();
     if (!id) { window.location.href = 'recipes.html'; return; }
     load().catch(function (err) { alert(err.message); window.location.href = 'recipes.html'; });
   });

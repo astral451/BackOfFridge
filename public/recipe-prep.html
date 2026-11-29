@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Cooking</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="prep-view">
+  <header class="no-print">
+    <h1>Cooking</h1>
+    <a id="backLink" href="recipes.html">&larr; Recipe</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+
+  <div id="timers" class="prep-timers" aria-live="polite"></div>
+
+  <main class="prep-page">
+    <h2 id="pTitle" class="prep-title"></h2>
+    <p id="pMeta" class="recipe-meta"></p>
+
+    <div class="prep-controls">
+      <div class="scale-row" role="group" aria-label="Scale the recipe">
+        <button type="button" data-scale="0.5">&frac12;&times;</button>
+        <button type="button" data-scale="1">1&times;</button>
+        <button type="button" data-scale="2">2&times;</button>
+        <button type="button" data-scale="3">3&times;</button>
+        <label class="scale-servings">for <input id="servingsBox" type="text" inputmode="decimal" autocomplete="off" aria-label="Servings wanted"> servings</label>
+      </div>
+      <button type="button" id="awakeBtn" class="small" aria-pressed="false">Keep screen on</button>
+    </div>
+
+    <p id="pSummary" class="check-summary" hidden></p>
+
+    <h3>Ingredients</h3>
+    <ul id="pIngList" class="prep-list"></ul>
+
+    <div id="pEquipBox" hidden><h3>Equipment</h3><p id="pEquip"></p></div>
+
+    <h3>Steps</h3>
+    <ol id="pStepList" class="prep-list prep-steps"></ol>
+    <div id="pNotesBox" hidden><h3>Notes</h3><div id="pNotes"></div></div>
+
+    <section id="reviewBox" class="prep-review" hidden></section>
+    <p id="doneMsg" class="prep-done" role="status" hidden></p>
+
+    <div class="prep-bottom">
+      <button type="button" id="cookedBtn" class="prep-cooked">Cooked it</button>
+      <button type="button" id="resetBtn" class="small">Clear ticks</button>
+    </div>
+  </main>
+  <script src="connection.js"></script>
+  <script src="rcommon.js"></script>
+  <script src="recipe-prep.js"></script>
+</body>
+</html>

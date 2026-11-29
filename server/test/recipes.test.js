@@ -326,3 +326,113 @@ test('deleting a recipe removes its ingredients', async () => {
   assert.strictEqual((await call('DELETE', `/api/recipes/${made.body.id}`)).status, 204);
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_ingredients WHERE recipe_id = ?').get(made.body.id).n, 0);
 });
+
+// --- Cooked it: review, deduct, undo (src/cooking.js) ---------------------------
+
+const getItem = async (id) => (await call('GET', `/api/items/${id}`)).body;
+const makeRecipe = async (ingredients, extra = {}) =>
+  (await call('POST', '/api/recipes', { title: 'Cook test', servings: 4, steps: ['Cook.'], ingredients, ...extra })).body;
+
+test('cooked it: a sized item loses a fraction of a package, with the real number in the review', async () => {
+  const flour = (await addItem({ name: 'Cook Flour', quantity: 2, unit: '5 lb', tracking_mode: 'count' })).body;
+  const r = await makeRecipe([{ name: 'cook flour', qty: 2, unit: 'cup' }]);
+  const plan = (await call('POST', `/api/recipes/${r.id}/cook-plan?scale=1`, {})).body;
+  assert.strictEqual(plan.lines.length, 1);
+  const l = plan.lines[0];
+  assert.strictEqual(l.item_id, flour.id);
+  assert.ok(l.exact > 0.09 && l.exact < 0.13, `2 cups of flour is about a tenth of a 5 lb bag, got ${l.exact}`);
+  const done = await call('POST', `/api/recipes/${r.id}/cooked?scale=1`, { lines: [{ item_id: flour.id, deduct: l.deduct }] });
+  assert.strictEqual(done.status, 200);
+  const now = await getItem(flour.id);
+  assert.ok(Math.abs(now.quantity - (2 - l.deduct)) < 0.002);
+  const hist = (await call('GET', `/api/items/${flour.id}/history`)).body;
+  assert.ok(hist.some((e) => e.event_type === 'consumed' && e.detail.title === 'Cook test' && e.detail.recipe_id === r.id));
+});
+
+test('cooked it: tiny amounts are flagged; skip, round up and a typed value all work', async () => {
+  const salt = (await addItem({ name: 'Cook Salt', quantity: 1, unit: '26 oz' })).body;
+  const r = await makeRecipe([{ name: 'cook salt', qty: 1, unit: 'tsp' }]);
+  const l = (await call('POST', `/api/recipes/${r.id}/cook-plan`, {})).body.lines[0];
+  assert.strictEqual(l.tiny, true);
+  assert.strictEqual(l.round_up, 1);
+  assert.strictEqual(l.per_package, 26);
+  assert.strictEqual(l.measure_unit, 'oz');
+  // skipped: 0 changes nothing, and is refused as empty
+  const skipped = await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: salt.id, deduct: 0 }] });
+  assert.strictEqual(skipped.status, 409);
+  assert.strictEqual((await getItem(salt.id)).quantity, 1);
+  // typed value
+  await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: salt.id, deduct: 0.25 }] });
+  assert.strictEqual((await getItem(salt.id)).quantity, 0.75);
+  // round up takes the rest of the package
+  await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: salt.id, deduct: 1 }] });
+  const gone = await getItem(salt.id);
+  assert.strictEqual(gone.quantity, 0);
+  assert.strictEqual(gone.status, 'consumed');
+});
+
+test('cooked it: first ticked source is used up, then part of the next', async () => {
+  const a = (await addItem({ name: 'Cook Stock A', quantity: 1, unit: '8 oz', expiration_date: iso(2) })).body;
+  const b = (await addItem({ name: 'Cook Stock B', quantity: 1, unit: '8 oz', expiration_date: iso(9) })).body;
+  const r = await makeRecipe([{ name: 'cook stock a', qty: 12, unit: 'oz' }]);
+  await call('POST', `/api/recipes/${r.id}/ingredients/${r.ingredients[0].id}/accept`, { item_id: b.id });
+  const plan = (await call('POST', `/api/recipes/${r.id}/cook-plan`, { using: { [r.ingredients[0].id]: [a.id, b.id] } })).body;
+  const byItem = Object.fromEntries(plan.lines.map((l) => [l.item_id, l]));
+  assert.strictEqual(byItem[a.id].exact, 1);
+  assert.strictEqual(byItem[b.id].exact, 0.5);
+  assert.strictEqual(byItem[a.id].after.status, 'consumed');
+  assert.strictEqual(byItem[b.id].after.quantity, 0.5);
+});
+
+test('cooked it: counted things round up to whole units', async () => {
+  const lemons = (await addItem({ name: 'Cook Lemon', quantity: 3, unit: '' })).body;
+  const r = await makeRecipe([{ name: 'cook lemon', qty: 1.5, unit: '' }]);
+  const l = (await call('POST', `/api/recipes/${r.id}/cook-plan`, {})).body.lines[0];
+  assert.strictEqual(l.counted, true);
+  assert.strictEqual(l.deduct, 2);
+  await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: lemons.id, deduct: l.deduct }] });
+  assert.strictEqual((await getItem(lemons.id)).quantity, 1);
+});
+
+test('cooked it: a fill-level item lowers the open unit and rolls to the next', async () => {
+  const milk = (await addItem({ name: 'Cook Milk', quantity: 2, unit: '1 gal', tracking_mode: 'fill_level', fill_percent: 20 })).body;
+  // 2 jugs, the open one at 20%: 1.2 jugs held. 3 cups (18.75%) stays inside the open jug.
+  const small = await makeRecipe([{ name: 'cook milk', qty: 3, unit: 'cup' }]);
+  const s = (await call('POST', `/api/recipes/${small.id}/cook-plan`, {})).body.lines[0];
+  assert.ok(Math.abs(s.exact - 0.1875) < 0.001);
+  assert.deepStrictEqual([s.after.quantity, s.after.fill_percent], [2, 1]);
+  // 6 cups (37.5%) uses up the open jug and starts the full one at 82.5%.
+  const r = await makeRecipe([{ name: 'cook milk', qty: 6, unit: 'cup' }]);
+  const l = (await call('POST', `/api/recipes/${r.id}/cook-plan`, {})).body.lines[0];
+  assert.strictEqual(l.after.quantity, 1);
+  assert.ok(l.after.fill_percent >= 82 && l.after.fill_percent <= 83, `got ${l.after.fill_percent}`);
+  await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: milk.id, deduct: l.deduct }] });
+  const now = await getItem(milk.id);
+  assert.strictEqual(now.quantity, 1);
+  assert.ok(now.fill_percent >= 82 && now.fill_percent <= 83);
+});
+
+test('cooked it can be undone as one step; an item changed since is left alone', async () => {
+  const x = (await addItem({ name: 'Cook Undo X', quantity: 4, unit: '' })).body;
+  const y = (await addItem({ name: 'Cook Undo Y', quantity: 4, unit: '' })).body;
+  const r = await makeRecipe([{ name: 'cook undo x', qty: 1, unit: '' }, { name: 'cook undo y', qty: 1, unit: '' }]);
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: x.id, deduct: 1 }, { item_id: y.id, deduct: 2 }] })).body;
+  assert.strictEqual((await getItem(x.id)).quantity, 3);
+  assert.strictEqual((await getItem(y.id)).quantity, 2);
+  await call('PATCH', `/api/items/${y.id}`, { quantity: 9 }); // someone fixed the count meanwhile
+  const undone = await call('POST', `/api/recipes/cooked/${done.event_id}/undo`, {});
+  assert.deepStrictEqual(undone.body.restored, ['Cook Undo X']);
+  assert.deepStrictEqual(undone.body.skipped, ['Cook Undo Y']);
+  assert.strictEqual((await getItem(x.id)).quantity, 4);
+  assert.strictEqual((await getItem(y.id)).quantity, 9);
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.event_id}/undo`, {})).status, 400);
+});
+
+test('cooked it: another household cannot cook or undo', async () => {
+  const x = (await addItem({ name: 'Cook Private', quantity: 2, unit: '' })).body;
+  const r = await makeRecipe([{ name: 'cook private', qty: 1, unit: '' }]);
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: x.id, deduct: 1 }] })).body;
+  assert.strictEqual((await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: x.id, deduct: 1 }] }, H2)).status, 404);
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.event_id}/undo`, {}, H2)).status, 404);
+  assert.strictEqual((await call('POST', `/api/recipes/${r.id}/cooked`, { lines: [{ item_id: 'x', deduct: 1 }] })).status, 400);
+});

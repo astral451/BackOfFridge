@@ -400,7 +400,7 @@ function supplyAmount(g, row, density) {
 // lemon juice) gets `supply`: one entry per inventory row with how much
 // of the need it could cover. The page lets the user tick which to use and
 // shows each one's share. Single plain matches are left as they were.
-function checkIngredient(g, factor, items, now) {
+function checkIngredient(g, factor, items, now, allSupply = false) {
   const base = checkIngredientBase(g, factor, items, now);
   if (g.always_have) return base;
   const explicit = [];
@@ -409,12 +409,13 @@ function checkIngredient(g, factor, items, now) {
       explicit.push({ item: it, map: src.from_qty ? src : null });
     }
   }
-  if (!explicit.length) return base;
+  if (!explicit.length && !allSupply) return base;
   const rows = matchItems(g, items).items.map((it) => ({ item: it, map: null }));
   for (const e of explicit) {
     const at = rows.findIndex((r) => r.item.id === e.item.id);
     if (at === -1) rows.push(e); else rows[at] = e;
   }
+  if (!rows.length) return base;
   const need = base.need_qty != null ? base.need_qty : (g.qty_max == null ? null : g.qty_max * factor);
   const supply = rows.map((r) => {
     const days = daysUntil(r.item.expiration_date, now);
@@ -447,9 +448,11 @@ function dedupe(list) {
   return list.filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true))).slice(0, 3);
 }
 
-function check(householdId, recipe, factor = 1, now = new Date()) {
+// allSupply: every ingredient gets its `supply` list, not only those with
+// sources (what "Cooked it" needs to know which items to take from).
+function check(householdId, recipe, factor = 1, now = new Date(), allSupply = false) {
   const items = activeItems(householdId);
-  const rows = recipe.ingredients.map((g) => checkIngredient(g, factor, items, now));
+  const rows = recipe.ingredients.map((g) => checkIngredient(g, factor, items, now, allSupply));
   const count = (s) => rows.filter((r) => r.status === s).length;
   return {
     factor,
