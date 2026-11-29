@@ -5,6 +5,8 @@ const { requirePermission } = require('../permissions');
 const { log } = require('../logger');
 const { interpret } = require('../barcode');
 
+const units = require('../units');
+
 const router = express.Router();
 
 const VALID_STATUS = ['active', 'consumed', 'thrown_out'];
@@ -53,6 +55,18 @@ router.get('/:id/history', (req, res) => {
   res.json(rows.map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })));
 });
 
+// Equivalency per package ("2 cup" for a 12 oz bag): both parts or neither.
+// Returns { qty, unit } (nulls when cleared) or { error }.
+function readEquiv(qty, unit) {
+  const blank = (v) => v === null || v === undefined || v === '';
+  if (blank(qty) && blank(unit)) return { qty: null, unit: null };
+  const n = Number(qty);
+  const u = units.normalizeUnit(unit);
+  if (!(n > 0)) return { error: 'equivalent amount must be more than 0' };
+  if (!units.UNITS[u]) return { error: 'equivalent unit must be a measure like cup, tbsp, oz, g or ml' };
+  return { qty: n, unit: u };
+}
+
 // POST /api/items - log a purchase
 // Free-text fields get leading/trailing whitespace stripped before they're
 // stored - an accidental space before or after a name (easy to do on a
@@ -91,6 +105,8 @@ router.post('/', requirePermission('items:write'), (req, res) => {
     fill_percent = null,
     low_stock_threshold = null,
     barcode: rawBarcode = null,
+    equiv_qty = null,
+    equiv_unit = null,
   } = trimTextFields({ ...req.body });
 
   if (!name || typeof name !== 'string') {
@@ -108,10 +124,13 @@ router.post('/', requirePermission('items:write'), (req, res) => {
 
   const parsedBarcode = readBarcode(rawBarcode);
   if (parsedBarcode.error) return res.status(400).json({ error: parsedBarcode.error });
+  const equiv = readEquiv(equiv_qty, equiv_unit);
+  if (equiv.error) return res.status(400).json({ error: equiv.error });
 
   const row = store.insertItem(req.householdId, {
     name, category, location, tag, quantity, unit, purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold,
     barcode: parsedBarcode.value,
+    equiv_qty: equiv.qty, equiv_unit: equiv.unit,
   });
   store.ensureName(req.householdId, 'locations', location);
   store.ensureName(req.householdId, 'tags', tag);
@@ -150,6 +169,7 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
   const fields = [
     'name', 'category', 'location', 'tag', 'quantity', 'unit', 'purchase_date', 'expiration_date',
     'status', 'notes', 'tracking_mode', 'fill_percent', 'low_stock_threshold', 'barcode',
+    'equiv_qty', 'equiv_unit',
   ];
   const updates = {};
   for (const f of fields) {
@@ -178,6 +198,17 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
     const parsed = readBarcode(updates.barcode);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
     updates.barcode = parsed.value;
+  }
+
+  if (updates.equiv_qty !== undefined || updates.equiv_unit !== undefined) {
+    // Setting one part alone keeps the other; clearing is both blank.
+    const e = readEquiv(
+      updates.equiv_qty !== undefined ? updates.equiv_qty : existing.equiv_qty,
+      updates.equiv_unit !== undefined ? updates.equiv_unit : existing.equiv_unit,
+    );
+    if (e.error) return res.status(400).json({ error: e.error });
+    updates.equiv_qty = e.qty;
+    updates.equiv_unit = e.unit;
   }
 
   const row = store.updateItem(req.householdId, { ...existing, ...updates });

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups: one ingredient, several things that could supply it</title>
+<style>
+:root{--bg:#faf6ee;--card:#fff;--ink:#2b2418;--muted:#8a7c62;--accent:#4f7942;--accent-ink:#f5f9ef;--warn:#8a5a10;--warn-bg:#fbe8c6;--line:#e4dccb;--bad:#a3312c}
+@media (prefers-color-scheme:dark){:root{--bg:#1d2733;--card:#26323f;--ink:#e9eef2;--muted:#8fa1b0;--accent:#6fd6e0;--accent-ink:#0c2126;--warn:#e8a33d;--warn-bg:#4a3a1c;--line:#37475a;--bad:#e85d5d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:16px}
+h1{font-size:1.2rem;margin:0 0 4px}.lead{color:var(--muted);margin:0 0 18px;max-width:46em}
+.grid{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.col{width:358px;max-width:100%}.col h2{font-size:1rem;margin:0 0 2px}.col .why{color:var(--muted);font-size:.85rem;margin:0 0 8px}
+.phone{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:12px}
+.ing{font-weight:700;margin:2px 0 6px}.ing small{font-weight:400;color:var(--muted)}
+.box{background:var(--card);border-left:4px solid var(--accent);border-radius:10px;padding:8px 10px;font-size:.92rem}
+.muted{color:var(--muted)}.ok{color:var(--accent);font-weight:700}.warn{color:var(--warn);font-weight:600}
+.src{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.src:first-child{border-top:0}
+.src .main{flex:1;min-width:0}.src b{display:block}
+.btn{border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:10px;padding:6px 10px;font:inherit;font-size:.85rem;font-weight:600}
+.btn.on{background:var(--accent);color:var(--accent-ink)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.85rem;background:var(--bg)}
+.chip.on{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.note{font-size:.8rem;color:var(--muted);margin-top:6px}
+.tot{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:6px;padding-top:6px;font-weight:700}
+.data{margin-top:22px;max-width:46em;font-size:.9rem}.data code{background:var(--card);padding:1px 5px;border-radius:5px}
+</style></head><body>
+<h1>One ingredient, several things that could supply it</h1>
+<p class="lead">Recipe needs <b>1 cup lemon juice</b>. In the house: <b>10 oz of bottled lemon juice</b> and <b>3 medium lemons</b>. Three ways the recipe page could show it. Nothing here is built yet; amounts are examples (1 medium lemon is about 3 tbsp of juice, 1 cup is about 8 fl oz).</p>
+<div class="grid">
+
+<div class="col"><h2>A. Sources, pick one</h2><p class="why">Each source says how much of the need it covers. You tap the one you'll use; the recipe remembers it for the shopping list and "cooked it".</p>
+<div class="phone"><div class="ing">1 cup lemon juice</div><div class="box">
+ <div class="src"><div class="main"><b>Bottled lemon juice</b><span class="muted">have 10 oz &middot; 1 cup is 8 oz, so uses 80% of it</span><div class="bar"><i style="width:100%"></i></div><span class="ok">Covers all of it</span></div><button class="btn on">Use this</button></div>
+ <div class="src"><div class="main"><b>Lemons</b><span class="muted">have 3 medium &middot; about 9 tbsp of juice</span><div class="bar"><i style="width:56%"></i></div><span class="warn">Covers about half (9 of 16 tbsp)</span></div><button class="btn">Use this</button></div>
+</div><div class="note">Expiry shows on each source: the lemons expire in 4 days, the bottle in 3 months.</div></div></div>
+
+<div class="col"><h2>B. One line, "or"</h2><p class="why">Closest to how you said it: "you have 10 oz of lemon juice, or 3 medium lemons". Compact, but you can't see how much each covers without tapping.</p>
+<div class="phone"><div class="ing">1 cup lemon juice</div><div class="box">
+ <div><span class="ok">&check; Have</span> &middot; 10 oz lemon juice <b>or</b> 3 medium lemons</div>
+ <div class="chips"><span class="chip on">Bottle</span><span class="chip">Lemons (need 5 for 1 cup)</span></div>
+ <div class="note">Tap the chip for how it works out: 1 cup = 8 oz of the bottle, or about 5 lemons (you have 3).</div></div></div></div>
+
+<div class="col"><h2>C. Add them together</h2><p class="why">For when a recipe doesn't care where it comes from: count everything that could supply it, and show the total.</p>
+<div class="phone"><div class="ing">1 cup lemon juice</div><div class="box">
+ <div class="src"><div class="main"><b>Bottled lemon juice</b><span class="muted">10 oz = 1 1/4 cup</span></div></div>
+ <div class="src"><div class="main"><b>3 medium lemons</b><span class="muted">about 9 tbsp = 9/16 cup</span></div></div>
+ <div class="tot"><span>Together</span><span class="ok">1 13/16 cup &check;</span></div>
+ <div class="note">Needs 1 cup. Not sure you'd want 2 half-used things; a "use these first" hint could favor whatever expires soonest.</div></div></div></div>
+
+</div>
+<div class="data"><h2>What each needs behind the scenes</h2>
+<p><b>A and C</b> need, per recipe ingredient, a short list of <i>sources</i>: an inventory item (or name) plus a <i>yield</i> that you set once, like "1 medium lemon = 3 tbsp juice". The bottle needs no yield (ounces to cups already works). The lemon yield is your judgement, as you said, so it would sit on the ingredient or the item, edited like the package equivalency.</p>
+<p><b>B</b> needs the same data, shown differently. All three can share one underlying list, so we can pick the look after you try them. A first step could be showing alternatives only (the "or white wine" feature we already have), and adding yields later.</p></div>
+</body></html>

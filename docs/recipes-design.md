@@ -162,7 +162,9 @@ dictation-friendly) comes first; paste import second.
   percent of the package ("2 tbsp = 1.2 oz, 10% of a 12 oz"). No density
   known: no guess ("check by eye"). A per-ingredient `density` override
   column exists; there is no UI for it yet.
-- A standalone converter is on the Recipes page (`GET /api/recipes/convert`).
+- The standalone converter was removed from the Recipes page (2026-11-29, user's call); conversion happens inside the inventory check.
+- **Equivalency per package** (migration 008, `items.equiv_qty`/`equiv_unit`): a 12 oz bag of cheese labelled "2 cups" is stored per package, not for the whole quantity. Set under More details on the item form (Edit and Buy again carry it). Recipes derive that item's own density from it, ahead of the built-in table.
+- **Several things that could supply one ingredient** (bottled lemon juice or squeezed lemons): user's judgement; the display is tricky, so three mockups are in `docs/mockups/on-hand-sources.html`. Not built.
 
 ## What shipped
 

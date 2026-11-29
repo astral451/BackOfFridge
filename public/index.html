@@ -153,6 +153,20 @@
             <button class="disclosure-toggle" type="button" data-toggle="moreFields">More details (unit, category, tag, notes) ▾</button>
             <div class="form-grid" hidden id="moreFields">
               <label>Unit <input type="text" id="f-unit" placeholder="oz, lb, box..."></label>
+              <div class="full equiv-field">
+                <span class="equiv-label">Also equals, per package (optional)</span>
+                <div class="equiv-row">
+                  <input type="text" id="f-equiv-qty" inputmode="decimal" placeholder="2" autocomplete="off" aria-label="Equivalent amount per package">
+                  <select id="f-equiv-unit" aria-label="Equivalent unit">
+                    <option value="">unit</option>
+                    <option value="tsp">teaspoon</option><option value="tbsp">tablespoon</option><option value="cup">cup</option>
+                    <option value="floz">fluid ounce</option><option value="pt">pint</option><option value="qt">quart</option>
+                    <option value="gal">gallon</option><option value="ml">milliliter</option><option value="l">liter</option>
+                    <option value="oz">ounce (weight)</option><option value="lb">pound</option><option value="g">gram</option><option value="kg">kilogram</option>
+                  </select>
+                </div>
+                <span class="equiv-hint">For one package, as printed on it: a 12 oz bag of shredded cheese that says "about 2 cups" is 2 cup. Two bags are still 2 cups each. Recipes use it to work out how much of the package they take.</span>
+              </div>
               <label>Category
                 <select id="f-category">
                   <option value="perishable">Perishable</option>

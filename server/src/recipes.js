@@ -229,7 +229,7 @@ const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' 
 
 function activeItems(householdId) {
   return db.prepare(`
-    SELECT id, name, barcode, unit, quantity, purchased_quantity, tracking_mode, fill_percent, expiration_date, location
+    SELECT id, name, barcode, unit, quantity, purchased_quantity, tracking_mode, fill_percent, expiration_date, location, equiv_qty, equiv_unit
     FROM items WHERE household_id = ? AND status = 'active'
   `).all(requireHousehold(householdId));
 }

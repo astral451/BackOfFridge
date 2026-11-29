@@ -1,7 +1,6 @@
 const express = require('express');
 const recipes = require('../recipes');
 const trips = require('../trips');
-const units = require('../units');
 const { requirePermission } = require('../permissions');
 const { log } = require('../logger');
 
@@ -16,17 +15,6 @@ function found(req, res) {
 
 // GET /api/recipes - the list.
 router.get('/', (req, res) => res.json(recipes.listRecipes(req.householdId)));
-
-// GET /api/recipes/convert?qty=2&from=tbsp&to=oz&name=salt - one conversion.
-// Volume <-> weight needs a density: from the name if known, or &density= (g/ml).
-router.get('/convert', (req, res) => {
-  const qty = Number(req.query.qty);
-  if (!(qty >= 0)) return res.status(400).json({ error: 'qty required' });
-  const density = Number(req.query.density) > 0 ? Number(req.query.density) : units.densityFor(req.query.name);
-  const result = units.convertWithDensity(qty, req.query.from, req.query.to, density);
-  res.json({ qty, from: units.normalizeUnit(req.query.from), to: units.normalizeUnit(req.query.to),
-    result, formatted: result == null ? null : units.formatQty(result), density: density || null });
-});
 
 router.post('/', requirePermission('items:write'), (req, res) => {
   const { error, value } = recipes.clean(req.body || {});

@@ -158,6 +158,20 @@ function stockAmount(item) {
   return null;
 }
 
+// g/ml worked out from the household's own figure for one package: a 12 oz
+// bag that holds "2 cup" is 340 g / 473 ml = 0.72 g/ml. null when the item
+// has no equivalency, no sized package, or both are the same kind of measure.
+function equivalencyDensity(item) {
+  if (!(item.equiv_qty > 0) || !item.equiv_unit) return null;
+  const size = parseSize(item.unit);
+  if (!size) return null;
+  const a = baseAmounts(size.amount, size.unit, null);
+  const b = baseAmounts(item.equiv_qty, item.equiv_unit, null);
+  if (a.grams != null && b.ml != null) return a.grams / b.ml;
+  if (a.ml != null && b.grams != null) return b.grams / a.ml;
+  return null;
+}
+
 // What a recipe ingredient takes out of an item: how much in the item's
 // own measure, the share of one package, and of what's on hand. Null when
 // units can't be bridged (volume vs weight with no density, or a count
@@ -166,7 +180,7 @@ function stockAmount(item) {
 function usage(need, item, density) {
   const stock = stockAmount(item);
   if (!stock) return null;
-  const d = density || densityFor(item.name) || densityFor(need.name);
+  const d = equivalencyDensity(item) || density || densityFor(item.name) || densityFor(need.name);
   const used = convertWithDensity(need.qty, need.unit, stock.unit, d);
   if (used == null) return null;
   return {
@@ -211,5 +225,5 @@ function tidy(qty, unit) {
 
 module.exports = {
   UNITS, normalizeUnit, dimension, convert, convertWithDensity, densityFor, baseAmounts,
-  parseSize, stockAmount, usage, formatQty, tidy,
+  parseSize, stockAmount, usage, equivalencyDensity, formatQty, tidy,
 };

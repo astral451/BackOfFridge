@@ -29,18 +29,6 @@
     <p id="recipesEmpty" class="trip-empty" hidden>No recipes yet. Add one with the button above.</p>
     <ul id="recipeList" class="plain-rows"></ul>
 
-    <section class="card-section">
-      <div class="section-head"><h3>Convert</h3></div>
-      <form id="convForm" class="conv-form">
-        <input id="convQty" type="text" inputmode="decimal" placeholder="Amount" aria-label="Amount" autocomplete="off">
-        <select id="convFrom" aria-label="From unit"><option value="tsp">teaspoon</option><option value="tbsp">tablespoon</option><option value="cup">cup</option><option value="floz">fluid ounce</option><option value="pt">pint</option><option value="qt">quart</option><option value="gal">gallon</option><option value="oz">ounce (oz)</option><option value="lb">pound (lb)</option><option value="g">gram</option><option value="kg">kilogram</option><option value="ml">milliliter</option><option value="l">liter</option></select>
-        <select id="convTo" aria-label="To unit"><option value="tsp">teaspoon</option><option value="tbsp">tablespoon</option><option value="cup">cup</option><option value="floz">fluid ounce</option><option value="pt">pint</option><option value="qt">quart</option><option value="gal">gallon</option><option value="oz" selected>ounce (oz)</option><option value="lb">pound (lb)</option><option value="g">gram</option><option value="kg">kilogram</option><option value="ml">milliliter</option><option value="l">liter</option></select>
-        <input id="convName" type="text" placeholder="of what? (salt, flour...)" aria-label="Ingredient, for volume to weight" autocomplete="off">
-        <button type="submit">Convert</button>
-      </form>
-      <p id="convOut" class="conv-out" role="status"></p>
-      <p class="section-hint">Between volume (cups, tbsp) and weight (oz, g) the ingredient matters, so name it.</p>
-    </section>
   </main>
   <script src="connection.js"></script>
   <script src="rcommon.js"></script>

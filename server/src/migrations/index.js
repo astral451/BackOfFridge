@@ -9,4 +9,5 @@ module.exports = [
   { version: 5, name: 'barcodes', up: require('./005_barcodes') },
   { version: 6, name: 'trips', up: require('./006_trips') },
   { version: 7, name: 'recipes', up: require('./007_recipes') },
+  { version: 8, name: 'equivalency', up: require('./008_equivalency') },
 ];

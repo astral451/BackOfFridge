@@ -210,12 +210,28 @@ test('another household sees and touches none of it', async () => {
   assert.strictEqual((await call('POST', `/api/recipes/${id}/missing-to-list`, {}, H2)).status, 404);
 });
 
-test('conversion endpoint: grams to oz, tbsp of salt to oz, no density no guess', async () => {
-  const a = (await call('GET', '/api/recipes/convert?qty=340&from=g&to=oz')).body;
-  assert.strictEqual(a.formatted, '12');
-  const b = (await call('GET', '/api/recipes/convert?qty=2&from=tbsp&to=oz&name=salt')).body;
-  assert.ok(b.result > 1 && b.result < 1.5);
-  assert.strictEqual((await call('GET', '/api/recipes/convert?qty=1&from=cup&to=oz&name=mystery')).body.result, null);
+test('equivalency per package: the household figure beats the built-in density', async () => {
+  const cheese = (await addItem({ name: 'Shredded cheese', quantity: 2, unit: '12 oz' })).body;
+  const made = await call('POST', '/api/recipes', { title: 'Mac', ingredients: [{ name: 'shredded cheese', qty: 3, unit: 'cup' }] });
+  const check = async (scale = 1) => (await call('GET', `/api/recipes/${made.body.id}/check?scale=${scale}`)).body.rows[0];
+  // No equivalency: table density for "cheese" (0.45 g/ml) -> 3 cups is about 11.4 oz.
+  const plain = await check();
+  assert.ok(plain.usage.used > 11 && plain.usage.used < 12, `table: ${plain.usage.used}`);
+  // Label says 2 cups per bag: 12 oz / 2 cup, so 3 cups = 18 oz of the 24 oz on hand.
+  const set = await call('PATCH', `/api/items/${cheese.id}`, { equiv_qty: 2, equiv_unit: 'cups' });
+  assert.strictEqual(set.status, 200);
+  assert.strictEqual(set.body.equiv_unit, 'cup');
+  const row = await check();
+  assert.ok(Math.abs(row.usage.used - 18) < 0.05, `equiv: ${row.usage.used}`);
+  assert.strictEqual(row.status, 'have');
+  assert.ok(Math.abs(row.usage.percent_of_package - 150) < 0.5); // 1.5 bags
+  // Per package, not for the lot: 2 bags = 4 cups. 5 cups is short.
+  assert.strictEqual((await check(5 / 3)).status, 'short');
+  // Bad input is refused; clearing both removes it.
+  assert.strictEqual((await call('PATCH', `/api/items/${cheese.id}`, { equiv_qty: 2, equiv_unit: 'bag' })).status, 400);
+  assert.strictEqual((await call('PATCH', `/api/items/${cheese.id}`, { equiv_qty: -1 })).status, 400);
+  const cleared = await call('PATCH', `/api/items/${cheese.id}`, { equiv_qty: null, equiv_unit: '' });
+  assert.deepStrictEqual([cleared.body.equiv_qty, cleared.body.equiv_unit], [null, null]);
 });
 
 test('deleting a recipe removes its ingredients', async () => {

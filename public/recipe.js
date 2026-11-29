@@ -33,7 +33,9 @@
     var s = 'have ' + have;
     if (u.unit && row.status !== 'cant_compare') {
       s += ' \u00b7 uses ' + used;
-      if (u.percent_of_package != null && isFinite(u.percent_of_package) && u.percent_of_package <= 100) {
+      if (u.percent_of_package != null && isFinite(u.percent_of_package) && u.percent_of_package > 100 && row.status === 'have') {
+        s += ' (' + rc.fmt(Math.round(u.percent_of_package / 10) / 10) + ' packages)';
+      } else if (u.percent_of_package != null && isFinite(u.percent_of_package) && u.percent_of_package <= 100) {
         var p = u.percent_of_package;
         s += ' (' + (p < 1 ? '<1' : p >= 10 ? Math.round(p) : (Math.round(p * 10) / 10)) + '% of a ' + (row.matched.unit || 'package') + ')';
       }
