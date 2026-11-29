@@ -191,8 +191,6 @@
     unit.set(g.unit);
     var prep = input('ing-prep', 'chopped, softened...', 'Preparation');
     prep.value = g.prep || '';
-    var alt = input('ing-alt', 'or: white wine, water', 'Alternatives, comma separated');
-    alt.value = (g.alternatives || []).join(', ');
     var always = rc.el('label', 'ing-always');
     var cb = rc.el('input');
     cb.type = 'checkbox';
@@ -213,7 +211,6 @@
     row.appendChild(top);
     row.appendChild(rangeBox);
     row.appendChild(prep);
-    row.appendChild(alt);
     row.appendChild(always);
     // Other things that can supply this ingredient (lemons for lemon juice).
     var srcWrap = rc.el('div', 'src-edit');
@@ -313,7 +310,8 @@
     srcWrap.appendChild(addSrc);
     row.appendChild(srcWrap);
     (g.sources || []).forEach(addSource);
-    row._keep = { raw: g.raw, note_ref: g.note_ref, scales_with: g.scales_with, item_key: g.item_key, density: g.density };
+    // Alternatives written into an older recipe (the turkey's "or white wine") are kept as they are; the form no longer edits them.
+    row._keep = { alternatives: g.alternatives, raw: g.raw, note_ref: g.note_ref, scales_with: g.scales_with, item_key: g.item_key, density: g.density };
     row._get = function () {
       var lo = amt.get();
       var hi = rangeBox.hidden ? undefined : amtMax.get();
@@ -323,7 +321,6 @@
         name: name.value.trim(), qty_min: lo, qty_max: hi === undefined || hi === null ? lo : hi, unit: unit.get(),
         prep: prep.value.trim(), always_have: cb.checked,
         item_key: brand ? brand.key : row._keep.item_key, brand_only: !!brand,
-        alternatives: alt.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
         sources: Array.prototype.map.call(srcRows.children, function (r) { return r._get(); }).filter(Boolean),
       });
       return out;
