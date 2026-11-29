@@ -8,4 +8,5 @@ module.exports = [
   { version: 4, name: 'prev_fill_percent', up: require('./004_prev_fill_percent') },
   { version: 5, name: 'barcodes', up: require('./005_barcodes') },
   { version: 6, name: 'trips', up: require('./006_trips') },
+  { version: 7, name: 'recipes', up: require('./007_recipes') },
 ];

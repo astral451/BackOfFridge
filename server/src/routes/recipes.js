@@ -1,0 +1,114 @@
+const express = require('express');
+const recipes = require('../recipes');
+const trips = require('../trips');
+const units = require('../units');
+const { requirePermission } = require('../permissions');
+const { log } = require('../logger');
+
+const router = express.Router();
+
+function found(req, res) {
+  const id = Number(req.params.id);
+  const r = Number.isInteger(id) ? recipes.getRecipe(req.householdId, id) : null;
+  if (!r) res.status(404).json({ error: 'Recipe not found' });
+  return r;
+}
+
+// GET /api/recipes - the list.
+router.get('/', (req, res) => res.json(recipes.listRecipes(req.householdId)));
+
+// GET /api/recipes/convert?qty=2&from=tbsp&to=oz&name=salt - one conversion.
+// Volume <-> weight needs a density: from the name if known, or &density= (g/ml).
+router.get('/convert', (req, res) => {
+  const qty = Number(req.query.qty);
+  if (!(qty >= 0)) return res.status(400).json({ error: 'qty required' });
+  const density = Number(req.query.density) > 0 ? Number(req.query.density) : units.densityFor(req.query.name);
+  const result = units.convertWithDensity(qty, req.query.from, req.query.to, density);
+  res.json({ qty, from: units.normalizeUnit(req.query.from), to: units.normalizeUnit(req.query.to),
+    result, formatted: result == null ? null : units.formatQty(result), density: density || null });
+});
+
+router.post('/', requirePermission('items:write'), (req, res) => {
+  const { error, value } = recipes.clean(req.body || {});
+  if (error) return res.status(400).json({ error });
+  const r = recipes.createRecipe(req.householdId, value, req.username);
+  log(`RECIPE ADDED "${r.title}" (${r.ingredients.length} ingredients) by ${req.username} (household ${req.householdId})`);
+  res.status(201).json(r);
+});
+
+// GET /api/recipes/:id?scale=2 | ?servings=4 - the recipe, amounts scaled.
+router.get('/:id', (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  res.json(recipes.scaled(r, f.factor));
+});
+
+router.put('/:id', requirePermission('items:write'), (req, res) => {
+  if (!found(req, res)) return;
+  const { error, value } = recipes.clean(req.body || {});
+  if (error) return res.status(400).json({ error });
+  res.json(recipes.replaceRecipe(req.householdId, Number(req.params.id), value));
+});
+
+router.delete('/:id', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  recipes.deleteRecipe(req.householdId, r.id);
+  log(`RECIPE DELETED "${r.title}" by ${req.username} (household ${req.householdId})`);
+  res.status(204).end();
+});
+
+// GET /api/recipes/:id/check?scale=2 - each ingredient against inventory.
+router.get('/:id/check', (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  res.json(recipes.check(req.householdId, r, f.factor));
+});
+
+// POST /api/recipes/:id/ingredients/:ingId/link - body { item_id } remembers
+// that this ingredient is that inventory product; { item_id: null } clears.
+router.post('/:id/ingredients/:ingId/link', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  let key = null;
+  if (req.body && req.body.item_id != null) {
+    const item = recipes.activeItems(req.householdId).find((i) => i.id === Number(req.body.item_id));
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    key = recipes.productKey(item.barcode, item.name);
+  }
+  if (!recipes.linkIngredient(req.householdId, r.id, Number(req.params.ingId), key)) {
+    return res.status(404).json({ error: 'Ingredient not found' });
+  }
+  res.json({ ok: true, item_key: key });
+});
+
+// POST /api/recipes/:id/missing-to-list?scale=2 - puts what's missing, and
+// the shortfall of what's short, on the shopping list. Body { skip: [ingId] }
+// leaves some out ("not needed"). Returns { added, already, rows }.
+router.post('/:id/missing-to-list', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  const skip = new Set(((req.body && req.body.skip) || []).map(Number));
+  const checked = recipes.check(req.householdId, r, f.factor);
+  let added = 0;
+  const already = [];
+  const names = [];
+  for (const row of checked.rows) {
+    if (skip.has(row.id) || !['missing', 'short', 'cant_compare'].includes(row.status)) continue;
+    const qty = row.status === 'short' && row.short_by > 0 ? Math.round(row.short_by * 100) / 100
+      : row.status === 'missing' && row.need_qty != null ? Math.round(row.need_qty * 100) / 100 : null;
+    const out = trips.addToList(req.householdId, { name: row.name, quantity: qty, unit: qty != null ? row.unit : '', source: 'manual' }, req.username);
+    names.push(row.name);
+    if (out.added) added += 1; else already.push(row.name);
+  }
+  if (added) log(`RECIPE "${r.title}": ${added} missing item(s) put on the shopping list by ${req.username} (household ${req.householdId})`);
+  res.json({ added, already, names });
+});
+
+module.exports = router;

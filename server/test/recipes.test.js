@@ -1,0 +1,222 @@
+// Recipes (migration 007, src/recipes.js, routes/recipes.js): storage,
+// scaling, the inventory check (units, percent used, expiry, alternatives,
+// always-on-hand), and missing -> shopping list. Real routes, stub login.
+// Run from server/: npm test
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const express = require('express');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bof-recipes-'));
+process.env.DB_PATH = path.join(dir, 'inventory.db');
+process.env.LOG_PATH = path.join(dir, 'app.log');
+
+let server;
+let base;
+let db;
+
+before(async () => {
+  db = require('../src/db');
+  db.prepare("INSERT INTO households (id, name, invite_code) VALUES (1, 'Home', 'ABCDEFGH'), (2, 'Other', 'HGFEDCBA')").run();
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    const h = Number(req.headers['x-test-household'] || 1);
+    req.user = { status: 'active', householdId: h };
+    req.householdId = h;
+    req.username = 'sam';
+    next();
+  });
+  app.use('/api/items', require('../src/routes/items'));
+  app.use('/api/trips', require('../src/routes/trips'));
+  app.use('/api/recipes', require('../src/routes/recipes'));
+  server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => {
+  server.close();
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function call(method, url, body, headers = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+const H2 = { 'x-test-household': '2' };
+const addItem = (body, h) => call('POST', '/api/items', { location: 'Pantry', ...body }, h);
+const iso = (daysFromNow) => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromNow);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const CABBAGE = {
+  title: 'Cabbage and Polska Sausage',
+  servings: 4,
+  steps: ['Slice the sausage and brown it.', 'Add the cabbage and onion, cover and cook until tender.'],
+  ingredients: [
+    { name: 'polska sausage', qty: 1, unit: 'lb' },
+    { name: 'green cabbage', qty: 1, unit: 'head' },
+    { name: 'onion', qty: 1, unit: '' },
+    { name: 'butter', qty: 2, unit: 'tbsp' },
+    { name: 'salt', qty: 1, unit: 'tsp' },
+    { name: 'water', qty: 0.5, unit: 'cup', always_have: true },
+    { name: 'black pepper', qty_min: null, qty_max: null },
+    { name: '' },
+  ],
+};
+
+test('create, read back, list; blank ingredient rows are dropped', async () => {
+  const bad = await call('POST', '/api/recipes', { title: ' ' });
+  assert.strictEqual(bad.status, 400);
+  const made = await call('POST', '/api/recipes', CABBAGE);
+  assert.strictEqual(made.status, 201);
+  assert.strictEqual(made.body.ingredients.length, 7);
+  assert.strictEqual(made.body.ingredients[3].unit, 'tbsp');
+  const list = (await call('GET', '/api/recipes')).body;
+  assert.deepStrictEqual(list.map((r) => [r.title, r.ingredient_count]), [['Cabbage and Polska Sausage', 7]]);
+  const got = (await call('GET', `/api/recipes/${made.body.id}`)).body;
+  assert.strictEqual(got.steps.length, 2);
+  assert.strictEqual(got.ingredients[5].always_have, true);
+});
+
+test('scaling: double, half, for N servings; units tidy up', async () => {
+  const id = (await call('GET', '/api/recipes')).body[0].id;
+  const twice = (await call('GET', `/api/recipes/${id}?scale=2`)).body;
+  assert.strictEqual(twice.servings, 8);
+  const by = (n) => twice.ingredients.find((g) => g.name === n);
+  assert.strictEqual(by('polska sausage').display, '2 lb');
+  assert.strictEqual(by('butter').display, '1/4 cup'); // 4 tbsp steps up
+  assert.strictEqual(by('salt').display, '2 tsp');
+  assert.strictEqual(by('black pepper').display, 'to taste');
+  const half = (await call('GET', `/api/recipes/${id}?scale=0.5`)).body;
+  assert.strictEqual(half.ingredients.find((g) => g.name === 'butter').display, '3 tsp'.replace('3 tsp', '1 tbsp'));
+  const six = (await call('GET', `/api/recipes/${id}?servings=6`)).body;
+  assert.strictEqual(six.factor, 1.5);
+  assert.strictEqual(six.ingredients.find((g) => g.name === 'polska sausage').display, '1 1/2 lb');
+  assert.strictEqual((await call('GET', `/api/recipes/${id}?scale=0`)).status, 400);
+});
+
+test('turkey fixture: a range scales both ends', async () => {
+  const f = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'recipes', 'roasted-turkey-breast.json'), 'utf8'));
+  const made = await call('POST', '/api/recipes', f);
+  assert.strictEqual(made.status, 201);
+  const view = (await call('GET', `/api/recipes/${made.body.id}?scale=2`)).body;
+  const butter = view.ingredients.find((g) => g.name === 'unsalted butter');
+  assert.strictEqual(butter.display, '1/2 to 3/4 cup');
+  assert.strictEqual(butter.check_notes, true); // scales_with: not linear
+  assert.deepStrictEqual(view.ingredients.find((g) => g.name === 'chicken broth').alternatives, ['white wine', 'apple cider', 'water']);
+  await call('DELETE', `/api/recipes/${made.body.id}`);
+});
+
+test('inventory check: have, percent of the container, short, missing, always, expiry', async () => {
+  const id = (await call('GET', '/api/recipes')).body.find((r) => r.title.startsWith('Cabbage')).id;
+  await addItem({ name: 'Polska sausage', quantity: 1, unit: '14 oz', expiration_date: iso(2) });
+  await addItem({ name: 'Salt', quantity: 1, unit: '12 oz' });
+  await addItem({ name: 'Butter', quantity: 1, unit: '1 lb', expiration_date: iso(-3) });
+  await addItem({ name: 'Onions', quantity: 3, unit: '' });
+  const c = (await call('GET', `/api/recipes/${id}/check`)).body;
+  const row = (n) => c.rows.find((r) => r.name === n);
+
+  // 1 lb needed, 14 oz on hand: short by 2 oz, and it expires soon.
+  assert.strictEqual(row('polska sausage').status, 'short');
+  assert.strictEqual(row('polska sausage').expiry, 'soon');
+  assert.strictEqual(row('polska sausage').expires_in_days, 2);
+  assert.ok(Math.abs(row('polska sausage').usage.used - 16) < 0.01); // in oz, the item's measure
+  // 1 tsp of salt from 12 oz: have, and a small share of the container.
+  assert.strictEqual(row('salt').status, 'have');
+  assert.ok(row('salt').usage.percent_of_package < 5 && row('salt').usage.percent_of_package > 1);
+  // Butter is expired: still counted, flagged by days.
+  assert.strictEqual(row('butter').status, 'have');
+  assert.strictEqual(row('butter').expiry, 'expired');
+  assert.strictEqual(row('butter').expires_in_days, -3);
+  // "Onions" is the same as "onion" (plural); count against count.
+  assert.strictEqual(row('onion').status, 'have');
+  assert.strictEqual(row('green cabbage').status, 'missing');
+  assert.strictEqual(row('water').status, 'always');
+  assert.strictEqual(row('black pepper').status, 'missing'); // to taste, but not in the house
+  assert.deepStrictEqual(
+    [c.summary.missing, c.summary.short, c.summary.expired, c.summary.expiring],
+    [2, 1, 1, 1],
+  );
+  // Doubled: 2 lb sausage is short by more; scaling is applied.
+  const twice = (await call('GET', `/api/recipes/${id}/check?scale=2`)).body;
+  assert.ok(twice.rows.find((r) => r.name === 'polska sausage').short_by > 0);
+});
+
+test('an alternative in stock satisfies the ingredient and is named', async () => {
+  const made = await call('POST', '/api/recipes', {
+    title: 'Pan sauce', ingredients: [{ name: 'chicken broth', qty: 1, unit: 'cup', alternatives: ['white wine'] }],
+  });
+  await addItem({ name: 'White wine', quantity: 1, unit: '750 ml' });
+  const c = (await call('GET', `/api/recipes/${made.body.id}/check`)).body;
+  assert.strictEqual(c.rows[0].status, 'have');
+  assert.strictEqual(c.rows[0].via_alternative, 'white wine');
+});
+
+test('a close name is only suggested until the user confirms it', async () => {
+  const made = await call('POST', '/api/recipes', { title: 'Topping', ingredients: [{ name: 'whipping cream', qty: 1, unit: 'cup' }] });
+  const bread = (await addItem({ name: 'Heavy Whipping Cream', quantity: 1, unit: '32 oz' })).body;
+  const before = (await call('GET', `/api/recipes/${made.body.id}/check`)).body.rows[0];
+  assert.strictEqual(before.status, 'missing');
+  assert.strictEqual(before.suggested[0].id, bread.id);
+  const ingId = made.body.ingredients[0].id;
+  assert.strictEqual((await call('POST', `/api/recipes/${made.body.id}/ingredients/${ingId}/link`, { item_id: bread.id })).status, 200);
+  const after = (await call('GET', `/api/recipes/${made.body.id}/check`)).body.rows[0];
+  assert.strictEqual(after.matched.id, bread.id);
+  assert.notStrictEqual(after.status, 'missing');
+  // The link survives editing the recipe.
+  const edited = await call('PUT', `/api/recipes/${made.body.id}`, { title: 'Topping!', ingredients: [{ name: 'Whipping cream', qty: 2, unit: 'cup' }] });
+  assert.strictEqual(edited.body.ingredients[0].item_key, 'name:heavy whipping cream');
+});
+
+test('missing and short go on the shopping list; skip and repeats are respected', async () => {
+  const id = (await call('GET', '/api/recipes')).body.find((r) => r.title.startsWith('Cabbage')).id;
+  const out = await call('POST', `/api/recipes/${id}/missing-to-list`, { skip: [] });
+  assert.strictEqual(out.status, 200);
+  assert.deepStrictEqual(out.body.names.sort(), ['black pepper', 'green cabbage', 'polska sausage']);
+  const list = (await call('GET', '/api/trips/list')).body;
+  const rows = list.entries || (list.list && list.list.entries) || [];
+  const cab = rows.find((e) => e.name === 'green cabbage');
+  assert.strictEqual(cab.quantity, 1);
+  assert.strictEqual(cab.unit, 'head');
+  const sausage = rows.find((e) => e.name === 'polska sausage');
+  assert.ok(sausage.quantity > 0 && sausage.quantity <= 2 + 1e-9 && sausage.unit === 'oz' || sausage.unit === 'lb'); // only the shortfall
+  const again = await call('POST', `/api/recipes/${id}/missing-to-list`, { skip: [] });
+  assert.strictEqual(again.body.added, 0);
+  assert.strictEqual(again.body.already.length, 3);
+});
+
+test('another household sees and touches none of it', async () => {
+  const id = (await call('GET', '/api/recipes')).body[0].id;
+  assert.deepStrictEqual((await call('GET', '/api/recipes', undefined, H2)).body, []);
+  assert.strictEqual((await call('GET', `/api/recipes/${id}`, undefined, H2)).status, 404);
+  assert.strictEqual((await call('PUT', `/api/recipes/${id}`, { title: 'x' }, H2)).status, 404);
+  assert.strictEqual((await call('DELETE', `/api/recipes/${id}`, undefined, H2)).status, 404);
+  assert.strictEqual((await call('GET', `/api/recipes/${id}/check`, undefined, H2)).status, 404);
+  assert.strictEqual((await call('POST', `/api/recipes/${id}/missing-to-list`, {}, H2)).status, 404);
+});
+
+test('conversion endpoint: grams to oz, tbsp of salt to oz, no density no guess', async () => {
+  const a = (await call('GET', '/api/recipes/convert?qty=340&from=g&to=oz')).body;
+  assert.strictEqual(a.formatted, '12');
+  const b = (await call('GET', '/api/recipes/convert?qty=2&from=tbsp&to=oz&name=salt')).body;
+  assert.ok(b.result > 1 && b.result < 1.5);
+  assert.strictEqual((await call('GET', '/api/recipes/convert?qty=1&from=cup&to=oz&name=mystery')).body.result, null);
+});
+
+test('deleting a recipe removes its ingredients', async () => {
+  const made = await call('POST', '/api/recipes', { title: 'Temp', ingredients: [{ name: 'x', qty: 1, unit: '' }] });
+  assert.strictEqual((await call('DELETE', `/api/recipes/${made.body.id}`)).status, 204);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_ingredients WHERE recipe_id = ?').get(made.body.id).n, 0);
+});
