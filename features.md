@@ -912,6 +912,9 @@ branch. `main` is the starting point for every idea.
   Not built; research on store price data (Kroger API, Harvest Market,
   IGA), the price-log approach and open questions are in
   `docs/recipes-and-prices.md`.
+  Step 1's detailed design (data model, scaling, matching, inventory check,
+  missing list to shopping list, build order) is in `docs/recipes-design.md`
+  (2026-11-29, on `claude/recipe-storage`).
 - **Photo capture + recall (Low/Medium)** — **decided: manual only, no
   recognition, at least for now.** Store a photo per item (new
   `item_photos` table or a `photo_path` column; files under the existing

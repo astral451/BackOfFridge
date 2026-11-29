@@ -1,0 +1,144 @@
+# Recipe storage: design
+
+Status: **design, not built.** Drafted 2026-11-29 on `claude/recipe-storage`.
+Builds on step 1 of `recipes-and-prices.md`. Fixture: `recipes/roasted-turkey-breast.json`.
+
+## Goals
+
+1. Store recipes and reproduce them, including as a printable PDF.
+2. Scale a recipe (double, halve, or "for N servings").
+3. Check each ingredient against inventory.
+4. List what's missing; if it's in the house but never logged, add it to the
+   inventory right there, as a step.
+5. Put what's still missing on the shopping list (the Lists feature).
+
+## Data model (migration 007)
+
+Household-scoped like everything else (`household_id` on every row; add the
+routes to `isolation.test.js`).
+
+- `recipes`: `id`, `household_id`, `title`, `servings`, `servings_basis`,
+  `equipment` (JSON array), `steps` (JSON array of strings), `notes` (JSON
+  object, footnote mark -> text), `timing` (JSON), `nutrition` (JSON),
+  `source` (free text or URL), `created_by`, `created_at`, `updated_at`.
+- `recipe_ingredients`: `id`, `recipe_id`, `position`, `raw` (the line as
+  written, kept for display and re-parsing), `qty_min`, `qty_max` (equal when
+  exact, both null for "to taste"), `unit` (normalized), `name`, `prep`,
+  `note_ref`, `alternatives` (JSON), `scales_with` (nullable),
+  `item_key` (see "Matching" - the user's confirmed link to an inventory
+  product, nullable).
+
+The JSON fixture is already this shape, so it doubles as the first test.
+
+## Reproduction and PDF
+
+Yes, it can be a PDF and printed, with no new dependency:
+
+- A `recipe.html?id=` page with a **print stylesheet** (`@media print`: no
+  nav, large type, ingredients above steps, page-break rules). On iPhone use
+  Share -> Print -> pinch to PDF; on desktop, Print -> Save as PDF.
+- It prints at the current scale ("doubled", "for 4"), so the printout
+  matches what was on screen.
+- A server-generated PDF (`pdfkit` or similar) is only worth adding if the
+  browser route proves clumsy. Not planned.
+
+## Scaling
+
+- A factor chosen as x1/2, x2, x3 or "for N servings" (N / servings).
+- Quantities multiply, then display as friendly fractions (1/4, 1/3, 1/2) or
+  decimals; ranges scale both ends.
+- Unit step-up/down for readability: 3 tsp -> 1 tbsp, 4 tbsp -> 1/4 cup,
+  16 oz -> 1 lb. Only within the same dimension (volume or weight).
+- Count units (cloves, eggs) round up for what to buy, but stay exact in the
+  display ("1 1/2 cloves" -> "2 cloves").
+- **Scaling rules that aren't linear** live in data, not prose: `scales_with`
+  on an ingredient and `timing.minutes_per_pound` (the turkey: butter by roast
+  weight, cook time 25 min/lb). v1 scales linearly and shows non-linear
+  items flagged "check the notes"; the rule-driven ones come after.
+
+## Units
+
+One shared module (`server/src/units.js`, also used later by price comparison):
+parse and normalize unit words, dimension (volume / weight / count), and
+conversion within a dimension. Volume <-> weight is **not** converted (a cup
+of flour vs. butter differ); those compare as "unknown" rather than guess.
+
+## Matching ingredients to inventory
+
+The open question from `recipes-and-prices.md`. Proposal, in order:
+
+1. **Confirmed link first.** `recipe_ingredients.item_key` is the product
+   identity the app already uses (barcode, else normalized name). Once the
+   user confirms "garlic = Garlic cloves", it's remembered for every recipe.
+2. **Exact name** (normalized, plural-trimmed) against active items.
+3. **Fuzzy suggestion** with `namematch.js`, shown as "Same as your
+   'X'?" for the user to confirm, never auto-applied (the pie-crust fix
+   showed how loose matches go, but here a wrong match could say "you have
+   it" when you don't, so confirm).
+4. **Alternatives** ("chicken broth or white wine"): any alternative in
+   stock counts as satisfied; the check shows which one.
+
+## Inventory check
+
+For each ingredient, status:
+
+| Status | Meaning |
+|---|---|
+| Have | A matching active item with enough, in a compatible unit |
+| Not enough | Have some; shows how much is short |
+| Don't have | No active match |
+| Can't compare | Match found but units differ in dimension (cup vs. each); user decides |
+| Pantry staple | User-marked (salt, water): shown but not counted as missing |
+
+Reads existing `items` only; nothing is changed by checking.
+
+## Missing list and "found it, not logged"
+
+The result page groups: Missing, Short, Can't compare, Have. Each missing row
+has:
+
+- **Found it** - opens the existing quick-entry card pre-filled (name, quantity,
+  unit from the recipe, location chosen by the user), so the item lands in
+  inventory through the normal purchase path (history in `item_events`),
+  and the row flips to Have. This reuses `fillFormFromItem`/the entry card.
+- **Not needed** - skip for this cooking (doesn't change the recipe).
+
+## Shopping list from missing
+
+One button: **Put missing on the shopping list.** Calls the existing
+`addToList` per row (name, quantity, unit; `source: 'recipe'` - add to the
+allowed `SOURCES` in `trips.js`, and a label in `list.js`). Rows already on
+the list aren't duplicated (existing behavior). Short items add only the
+shortfall.
+
+## Cooking (later)
+
+"Cooked it" deducts the ingredients through the existing consume path, so
+`item_events` stays the one history. Not in v1; it needs the matching to be
+trusted first.
+
+## Import
+
+Per the 2026-11-27 notes: paste text -> deterministic parser (section
+splitter, ingredient tokenizer with ranges, fractions, parenthetical sizes,
+"or" alternatives, footnote marks). Always land on an **editable review
+screen** before saving, like scanning. Manual entry (one field per line,
+dictation-friendly) comes first; paste import second.
+
+## Build order (each step testable on the phone)
+
+1. Migration 007, `units.js` with tests, recipe CRUD routes, isolation tests.
+2. Recipe list + view page, manual entry form, turkey fixture as seed/test.
+3. Scaling on the view page, print stylesheet (PDF via browser).
+4. Matching + inventory check page.
+5. Found-it flow and Put-missing-on-the-shopping-list.
+6. Paste import with review screen.
+7. Later: rule-driven scaling, cooking deducts inventory, price tie-in.
+
+## Open questions for the user
+
+- Manual entry or paste import first?
+- Pantry staples: one household-wide list, or per recipe?
+- Should "have enough" count items near expiry, or ignore expired ones?
+- Recipe photos (reuse the photo-upload plumbing) or text only?
+- Sharing: household-only (as proposed), or also exportable as JSON/PDF to send?
