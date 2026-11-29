@@ -221,13 +221,21 @@ test('Start shopping: the list becomes the trip, and saves tick it off', async (
   assert.strictEqual(j.body.trip.ticked, null);
   assert.strictEqual(j.body.trip.count, 3);
 
+  // Not an exact name, but close: still ticks the listed row.
+  await call('POST', `/api/trips/${l.id}/entries`, { name: 'Pie crust' }, H3);
+  await call('POST', `/api/trips/${l.id}/entries`, { name: 'Pure sparkling water' }, H3);
+  const pc = await buy('Pie crusts', {}, H3);
+  assert.strictEqual(pc.body.trip.ticked, 'Pie crust');
+  const sw = await buy('Sparkling Natural Mineral Water', {}, H3);
+  assert.strictEqual(sw.body.trip.ticked, 'Pure sparkling water');
+
   // Bananas ticked by hand: on the trip, but not a saved item.
   const trip = (await current(H3)).body.trip;
   const bananas = trip.entries.find((e) => e.name === 'Bananas');
   const ticked = await call('POST', `/api/trips/entries/${bananas.id}/tick`, { ticked: true }, H3);
   assert.ok(ticked.body.bought_at);
   const after = (await current(H3)).body.trip;
-  assert.strictEqual(after.count, 3);
+  assert.strictEqual(after.count, 5);
   const still = after.entries.filter((e) => !e.bought_at);
   assert.deepStrictEqual(names(still), ['Eggs']);
   const coffeeRow = after.entries.find((e) => e.source === 'used');

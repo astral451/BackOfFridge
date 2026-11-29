@@ -5,6 +5,7 @@
 
 const crypto = require('crypto');
 const db = require('./db');
+const { score, THRESHOLD } = require('./namematch');
 
 // An active trip with no save for this long is over.
 const IDLE_HOURS = 3;
@@ -55,7 +56,7 @@ function startTrip(householdId, username) {
 // Returns { id, count, ticked } - ticked is the list row's name, if any.
 const recordBought = db.transaction((householdId, item, username) => {
   const trip = activeTrip(householdId) || startTrip(householdId, username);
-  const listed = findListed(trip.id, item);
+  const listed = findListed(trip.id, item) || findSimilarListed(trip.id, item);
   if (listed) {
     db.prepare(`
       UPDATE trip_entries SET item_id = ?, bought_at = datetime('now'), added_by = COALESCE(?, added_by)
@@ -84,6 +85,26 @@ function findListed(tripId, item) {
       AND ((barcode IS NOT NULL AND barcode = ?) OR LOWER(TRIM(name)) = LOWER(TRIM(?)))
     ORDER BY id LIMIT 1
   `).get(tripId, item.barcode || null, item.name) || null;
+}
+
+// Fallback when nothing matches exactly: the unticked row whose name is
+// closest to the saved item's ("Pie crust" listed, "Pie crusts" bought;
+// "Pure sparkling water" listed, "Sparkling Natural Mineral Water"
+// bought). Same fuzzy score as barcode linking; best one at or over the
+// threshold, oldest first on a tie. Only used when saving, not when
+// adding to a list, so two similar rows can still be listed on purpose.
+function findSimilarListed(tripId, item) {
+  const rows = db.prepare('SELECT * FROM trip_entries WHERE trip_id = ? AND bought_at IS NULL ORDER BY id').all(tripId);
+  let best = null;
+  let bestScore = THRESHOLD;
+  for (const r of rows) {
+    const sc = score(r.name, item.name);
+    if (sc >= bestScore && (!best || sc > bestScore)) {
+      best = r;
+      bestScore = sc;
+    }
+  }
+  return best;
 }
 
 // How many items this trip has saved (rows ticked off by hand without

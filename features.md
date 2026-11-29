@@ -706,6 +706,13 @@ branch. `main` is the starting point for every idea.
   4. List to trip, auto-ticking, "Still to get".
 
   **Progress:**
+  - **Fix (2026-11-29): near-name saves tick the list row.** Ticking
+    matched only on barcode or an exact name, so "Pie crust" listed and
+    "Pie crusts" bought, or "Pure sparkling water" listed and "Sparkling
+    Natural Mineral Water" bought, were reported as Not found. When
+    nothing matches exactly, saving now ticks the unticked row with the
+    closest name (same fuzzy score as barcode linking, `namematch.js`).
+    Adding to a list still only de-duplicates on exact matches.
   - **Step 1 built (2026-11-06): shared trips on the server.** Migration
     006 (`trips`, `trip_entries`); `src/trips.js`; `GET
     /api/trips/current`, `POST /api/trips/:id/end`. The card saves with
