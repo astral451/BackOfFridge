@@ -65,7 +65,7 @@
       var li = rc.el('li', 'ing-item');
       var main = rc.el('div', 'ing-line');
       main.appendChild(rc.el('span', 'ing-qty', g.display));
-      main.appendChild(rc.el('span', 'ing-text', ' ' + g.name + (g.prep ? ', ' + g.prep : '') +
+      main.appendChild(rc.el('span', 'ing-text', ' ' + g.name + (g.brand_only ? ' (this brand)' : '') + (g.prep ? ', ' + g.prep : '') +
         (g.alternatives && g.alternatives.length ? ' (or ' + g.alternatives.join(', ') + ')' : '')));
       li.appendChild(main);
       if (g.check_notes) li.appendChild(rc.el('div', 'ing-note', 'Doesn\u2019t scale evenly \u2014 check the notes.'));
@@ -179,10 +179,18 @@
       line.appendChild(btn);
       box.appendChild(line);
     });
+    var acts = rc.el('div', 'check-actions');
+    (row.suggested || []).forEach(function (sg) {
+      var yes = rc.el('button', 'small', 'Counts as \u201c' + g.name + '\u201d: ' + sg.name + '?');
+      yes.type = 'button';
+      yes.addEventListener('click', function () { accept(g, sg.id); });
+      acts.appendChild(yes);
+    });
     var skip = rc.el('button', 'small', skipped[g.id] ? 'Needed after all' : 'Not needed');
     skip.type = 'button';
     skip.addEventListener('click', function () { skipped[g.id] = !skipped[g.id]; renderCheck(); });
-    box.appendChild(skip);
+    acts.appendChild(skip);
+    box.appendChild(acts);
     return box;
   }
 
@@ -207,9 +215,9 @@
     if (row.status === 'missing' || row.status === 'short' || row.status === 'cant_compare') {
       var acts = rc.el('div', 'check-actions');
       (row.suggested || []).forEach(function (s) {
-        var yes = rc.el('button', 'small', 'Same as your \u201c' + s.name + '\u201d?');
+        var yes = rc.el('button', 'small', 'Counts as \u201c' + g.name + '\u201d: ' + s.name + '?');
         yes.type = 'button';
-        yes.addEventListener('click', function () { link(g, s.id); });
+        yes.addEventListener('click', function () { accept(g, s.id); });
         acts.appendChild(yes);
       });
       if (row.status === 'missing') {
@@ -227,8 +235,8 @@
     return box;
   }
 
-  function link(g, itemId) {
-    rc.apiFetch('/recipes/' + recipe.id + '/ingredients/' + g.id + '/link', { method: 'POST', body: JSON.stringify({ item_id: itemId }) })
+  function accept(g, itemId) {
+    rc.apiFetch('/recipes/' + recipe.id + '/ingredients/' + g.id + '/accept', { method: 'POST', body: JSON.stringify({ item_id: itemId }) })
       .then(runCheck).catch(function (err) { alert(err.message); });
   }
 

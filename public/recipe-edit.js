@@ -78,21 +78,38 @@
     return wrap;
   }
 
-  // Inventory items a source can be (loaded once): [{ key, label }].
-  var sourceItems = [];
+  // Everything this household has bought, for the name type-ahead and the
+  // "other things that can supply this" lists: [{ key, name, label, active }].
+  var products = [];
+  var sourceItems = []; // the ones in stock now
   function itemKey(it) { return it.barcode ? it.barcode : 'name:' + String(it.name || '').trim().toLowerCase(); }
-  function loadSourceItems() {
-    return rc.apiFetch('/items?status=active').then(function (items) {
-      var seen = {};
-      sourceItems = [];
+  function loadProducts() {
+    return rc.apiFetch('/items').then(function (items) {
+      var byKey = {};
       items.forEach(function (it) {
         var k = itemKey(it);
-        if (seen[k]) return;
-        seen[k] = true;
-        sourceItems.push({ key: k, label: it.name + (it.unit ? ' (' + it.unit + ')' : '') });
+        var p = byKey[k] || (byKey[k] = { key: k, name: it.name, label: it.name + (it.unit ? ' (' + it.unit + ')' : ''), active: false });
+        if (it.status === 'active') p.active = true;
       });
-      sourceItems.sort(function (a, b) { return a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1; });
+      products = Object.keys(byKey).map(function (k) { return byKey[k]; })
+        .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+      sourceItems = products.filter(function (p) { return p.active; });
     }).catch(function () {});
+  }
+
+  // Type-ahead for the ingredient name: things bought before, plus the typed
+  // text as "any brand". Picking a product pins the ingredient to it.
+  function matchProducts(text) {
+    var words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return products.filter(function (p) {
+      var pw = p.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      return words.every(function (w) { return pw.some(function (x) { return x.indexOf(w) === 0; }); });
+    }).sort(function (a, b) {
+      var aa = a.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
+      var bb = b.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
+      return aa - bb || (a.active === b.active ? 0 : a.active ? -1 : 1);
+    }).slice(0, 6);
   }
 
   function input(cls, ph, label, type) {
@@ -110,6 +127,55 @@
     var row = rc.el('div', 'ing-row');
     var name = input('ing-name', 'Ingredient', 'Ingredient name');
     name.value = g.name || '';
+    var brand = g.brand_only && g.item_key ? { key: g.item_key, name: g.name } : null; // "this brand only"
+    var nameWrap = rc.el('div', 'name-wrap');
+    var pickList = rc.el('ul', 'pick-list');
+    pickList.hidden = true;
+    var chip = rc.el('div', 'brand-chip');
+    function showChip() {
+      chip.textContent = '';
+      chip.hidden = !brand;
+      if (!brand) return;
+      chip.appendChild(rc.el('span', null, 'This brand only: ' + brand.name + ' '));
+      var x = rc.el('button', 'small', 'any brand');
+      x.type = 'button';
+      x.addEventListener('click', function () { brand = null; showChip(); });
+      chip.appendChild(x);
+    }
+    function hidePicks() { pickList.hidden = true; pickList.textContent = ''; }
+    function showPicks() {
+      var text = name.value.trim();
+      pickList.textContent = '';
+      if (!text) { pickList.hidden = true; return; }
+      var any = rc.el('li', 'pick any');
+      any.appendChild(rc.el('strong', null, 'Use \u201c' + text + '\u201d'));
+      any.appendChild(rc.el('span', 'muted', ' \u2014 any brand will do'));
+      any.addEventListener('pointerdown', function (e) { e.preventDefault(); brand = null; showChip(); hidePicks(); });
+      pickList.appendChild(any);
+      matchProducts(text).forEach(function (p) {
+        var li = rc.el('li', 'pick');
+        li.appendChild(rc.el('strong', null, p.name));
+        li.appendChild(rc.el('span', 'muted', ' \u2014 this brand only' + (p.active ? '' : ' (not in stock)')));
+        li.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          name.value = p.name;
+          brand = { key: p.key, name: p.name };
+          showChip();
+          hidePicks();
+        });
+        pickList.appendChild(li);
+      });
+      pickList.hidden = false;
+    }
+    name.addEventListener('input', function () {
+      if (brand && name.value.trim() !== brand.name) { brand = null; showChip(); }
+      showPicks();
+    });
+    name.addEventListener('focus', function () { if (name.value.trim() && !brand) showPicks(); });
+    name.addEventListener('blur', function () { setTimeout(hidePicks, 150); });
+    nameWrap.appendChild(name);
+    nameWrap.appendChild(pickList);
+    showChip();
     var amt = amountPicker('Amount');
     var amtMax = amountPicker('Up to');
     var rangeBtn = rc.el('button', 'small range-btn', '+ range');
@@ -141,7 +207,8 @@
     top.appendChild(rangeBtn);
     top.appendChild(unit);
     top.appendChild(del);
-    row.appendChild(name);
+    row.appendChild(nameWrap);
+    row.appendChild(chip);
     row.appendChild(top);
     row.appendChild(rangeBox);
     row.appendChild(prep);
@@ -215,6 +282,7 @@
       var out = Object.assign({}, row._keep, {
         name: name.value.trim(), qty_min: lo, qty_max: hi === undefined || hi === null ? lo : hi, unit: unit.get(),
         prep: prep.value.trim(), always_have: cb.checked,
+        item_key: brand ? brand.key : row._keep.item_key, brand_only: !!brand,
         alternatives: alt.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
         sources: Array.prototype.map.call(srcRows.children, function (r) { return r._get(); }).filter(Boolean),
       });
@@ -243,7 +311,7 @@
   }
 
   rc.start(function () {
-    loadSourceItems().then(function () {
+    loadProducts().then(function () {
       if (id) {
         rc.apiFetch('/recipes/' + encodeURIComponent(id)).then(fill).catch(function (err) { alert(err.message); });
       } else {

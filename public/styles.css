@@ -1310,3 +1310,11 @@ a.trip-row { text-decoration: none; }
 .src-yield { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .src-yield .amt-pick, .src-yield .unit-pick { flex: 1 1 7em; }
 .recipe-form .muted { color: var(--muted); font-size: 0.85rem; }
+
+/* Ingredient name type-ahead (recipe-edit.js) */
+.name-wrap { position: relative; }
+.pick-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.18); max-height: 16em; overflow-y: auto; }
+.pick-list .pick { padding: 10px 12px; cursor: pointer; border-top: 1px solid var(--border); }
+.pick-list .pick:first-child { border-top: 0; }
+.pick-list .pick .muted { color: var(--muted); font-size: 0.82rem; }
+.brand-chip { font-size: 0.85rem; color: var(--accent); font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

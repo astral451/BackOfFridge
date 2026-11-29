@@ -264,6 +264,44 @@ test('several sources for one ingredient: bottle and lemons, each with its own s
   assert.strictEqual(sr.supply.length, 1);
 });
 
+test('any brand vs this brand only: butter', async () => {
+  db.prepare("DELETE FROM items WHERE household_id = 1 AND name = 'Butter'").run(); // an earlier test's plain butter
+  const kg = (await addItem({ name: 'Kerrygold Irish Butter', quantity: 1, unit: '8 oz' }, H2)).body; // other household: must never count
+  const pf = (await addItem({ name: 'Prairie Farms Butter', quantity: 1, unit: '1 lb' })).body;
+  await addItem({ name: 'Peanut butter', quantity: 1, unit: '16 oz' });
+  const any = await call('POST', '/api/recipes', { title: 'Cookies', ingredients: [{ name: 'butter', qty: 4, unit: 'tbsp' }] });
+  const check = async (id) => (await call('GET', `/api/recipes/${id}/check`)).body.rows[0];
+  // Nothing is named just "butter": not counted, but offered (peanut butter too: the user decides).
+  const first = await check(any.body.id);
+  assert.strictEqual(first.status, 'missing');
+  assert.deepStrictEqual(first.suggested.map((x) => x.name).sort(), ['Peanut butter', 'Prairie Farms Butter']);
+  // Accept Prairie Farms: it counts, peanut butter is still only a suggestion.
+  const ingId = any.body.ingredients[0].id;
+  assert.strictEqual((await call('POST', `/api/recipes/${any.body.id}/ingredients/${ingId}/accept`, { item_id: pf.id })).status, 200);
+  assert.strictEqual((await call('POST', `/api/recipes/${any.body.id}/ingredients/${ingId}/accept`, { item_id: pf.id })).status, 200); // twice is fine
+  assert.strictEqual((await call('POST', `/api/recipes/${any.body.id}/ingredients/${ingId}/accept`, { item_id: 99999 })).status, 404);
+  const second = await check(any.body.id);
+  assert.strictEqual(second.status, 'have');
+  assert.deepStrictEqual(second.supply.map((x) => x.name), ['Prairie Farms Butter']);
+  assert.deepStrictEqual(second.suggested.map((x) => x.name), ['Peanut butter']);
+  assert.strictEqual((await call('GET', `/api/recipes/${any.body.id}`)).body.ingredients[0].sources.length, 1);
+
+  // This brand only: Kerrygold. Not in this household, so Prairie Farms doesn't stand in.
+  const only = await call('POST', '/api/recipes', {
+    title: 'Shortbread', ingredients: [{ name: 'Kerrygold Irish Butter', item_key: 'name:kerrygold irish butter', brand_only: true, qty: 4, unit: 'tbsp' }],
+  });
+  assert.strictEqual(only.body.ingredients[0].brand_only, true);
+  const o1 = await check(only.body.id);
+  assert.strictEqual(o1.status, 'missing');
+  assert.deepStrictEqual(o1.suggested, []);
+  await addItem({ name: 'Kerrygold Irish Butter', quantity: 1, unit: '8 oz' });
+  assert.strictEqual((await check(only.body.id)).status, 'have');
+  // brand_only without a product to pin is just an ordinary ingredient.
+  const loose = await call('POST', '/api/recipes', { title: 'x', ingredients: [{ name: 'butter', brand_only: true, qty: 1, unit: 'tbsp' }] });
+  assert.strictEqual(loose.body.ingredients[0].brand_only, false);
+  assert.ok(kg.id);
+});
+
 test('deleting a recipe removes its ingredients', async () => {
   const made = await call('POST', '/api/recipes', { title: 'Temp', ingredients: [{ name: 'x', qty: 1, unit: '' }] });
   assert.strictEqual((await call('DELETE', `/api/recipes/${made.body.id}`)).status, 204);

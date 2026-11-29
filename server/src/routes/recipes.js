@@ -80,6 +80,19 @@ router.post('/:id/ingredients/:ingId/link', requirePermission('items:write'), (r
   res.json({ ok: true, item_key: key });
 });
 
+// POST /api/recipes/:id/ingredients/:ingId/accept - body { item_id }: this
+// product counts for an any-brand ingredient from now on ("Counts as ...?").
+router.post('/:id/ingredients/:ingId/accept', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const item = recipes.activeItems(req.householdId).find((i) => i.id === Number(req.body && req.body.item_id));
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  if (!recipes.acceptProduct(req.householdId, r.id, Number(req.params.ingId), recipes.productKey(item.barcode, item.name))) {
+    return res.status(404).json({ error: 'Ingredient not found' });
+  }
+  res.json({ ok: true });
+});
+
 // POST /api/recipes/:id/missing-to-list?scale=2 - puts what's missing, and
 // the shortfall of what's short, on the shopping list. Body { skip: [ingId] }
 // leaves some out ("not needed"). Returns { added, already, rows }.

@@ -256,6 +256,7 @@ const HOUSEHOLD_ENDPOINTS = [
   ['del', '/api/recipes/1'],
   ['get', '/api/recipes/1/check'],
   ['post', '/api/recipes/1/ingredients/1/link', {}],
+  ['post', '/api/recipes/1/ingredients/1/accept', {}],
   ['post', '/api/recipes/1/missing-to-list', {}],
   ['get', '/api/trips/current'],
   ['get', '/api/trips/list'],

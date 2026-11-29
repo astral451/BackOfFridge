@@ -202,3 +202,21 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
   updates the product.
 - Not done: ticks feeding the shopping list and the future "cooked it"
   deduction (the shopping list still uses what's short in total).
+
+## Brand: any brand vs this brand only (built 2026-11-29)
+
+- Migration 010: `recipe_ingredients.brand_only`.
+- **Type-ahead** on the ingredient name: matches everything the household has
+  bought (all statuses, so used-up things still appear, marked "not in
+  stock"). The first row is always the typed text as **any brand**; the
+  others pin the ingredient to **this brand only** (`item_key` +
+  `brand_only`; the name becomes the product's name). A chip shows the pin,
+  with "any brand" to undo it.
+- **This brand only:** only that product counts. Not in stock means missing,
+  with no suggestions, and the shopping list gets it by that name.
+- **Any brand:** an exact name counts. Anything else is only a question:
+  items containing every word of the ingredient ("Kerrygold Irish Butter",
+  also "Peanut butter") and close names appear as "Counts as 'butter':
+  Prairie Farms Butter?". Accepting adds it to `sources` for that
+  ingredient; several can be accepted and then show in the Use this layout.
+  Containing the word is deliberately not automatic: peanut butter is not butter.
