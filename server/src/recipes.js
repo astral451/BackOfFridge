@@ -179,9 +179,9 @@ function scaleFactor(recipe, { scale, servings }) {
   return { factor: 1 };
 }
 
-function rangeText(min, max, unit) {
+function rangeText(min, max, unit, tidy = true) {
   if (min == null) return '';
-  const t = units.tidy(min, unit);
+  const t = tidy ? units.tidy(min, unit) : { qty: min, unit: units.normalizeUnit(unit) };
   // Scale max the same step, so "4 to 6 tbsp" stays one unit.
   const hi = max != null && max !== min ? units.convert(max, unit, t.unit) : null;
   const hiQty = hi != null ? hi : max != null && max !== min ? max * (t.qty / min) : null;
@@ -203,7 +203,7 @@ function scaled(recipe, factor) {
       return {
         ...g,
         scaled: { qty_min: min, qty_max: max, unit: g.unit },
-        display: min == null ? 'to taste' : rangeText(min, max, g.unit),
+        display: min == null ? 'to taste' : rangeText(min, max, g.unit, factor !== 1), // as written at 1x
         check_notes: factor !== 1 && !!g.scales_with,
       };
     }),

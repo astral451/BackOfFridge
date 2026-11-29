@@ -94,6 +94,9 @@ test('scaling: double, half, for N servings; units tidy up', async () => {
   const id = (await call('GET', '/api/recipes')).body[0].id;
   const twice = (await call('GET', `/api/recipes/${id}?scale=2`)).body;
   assert.strictEqual(twice.servings, 8);
+  // At 1x amounts show as written, not stepped up to another unit.
+  const one = (await call('GET', `/api/recipes/${id}`)).body;
+  assert.strictEqual(one.ingredients.find((g) => g.name === 'butter').display, '2 tbsp');
   const by = (n) => twice.ingredients.find((g) => g.name === n);
   assert.strictEqual(by('polska sausage').display, '2 lb');
   assert.strictEqual(by('butter').display, '1/4 cup'); // 4 tbsp steps up

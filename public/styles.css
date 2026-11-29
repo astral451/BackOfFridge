@@ -1274,3 +1274,13 @@ a.trip-row { text-decoration: none; }
 }
 .recipe-primary { padding: 11px 16px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .recipe-primary:disabled { opacity: 0.5; }
+
+.recipe-form select, .conv-form select { font: inherit; padding: 9px 6px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); min-width: 0; }
+.amt-pick, .unit-pick { display: flex; gap: 4px; align-items: stretch; min-width: 0; flex: 1; }
+.amt-pick select, .unit-pick select { flex: 1; min-width: 0; }
+.amt-pick .amt-other, .unit-pick .unit-other { flex: 1; min-width: 0; }
+.range-box { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.85rem; }
+.range-btn { flex: 0 0 auto; }
+.ing-top { flex-wrap: wrap; }
+.ing-top .amt-pick { flex: 1 1 9em; }
+.ing-top .unit-pick { flex: 1 1 7em; }
