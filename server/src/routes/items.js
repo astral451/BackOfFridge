@@ -144,7 +144,10 @@ router.post('/', requirePermission('items:write'), (req, res) => {
   // The entry card sends trip: true, so the item joins the household's
   // current shopping trip (started here if there isn't one).
   const body = serialize(row);
-  if (req.body.trip === true) body.trip = trips.recordBought(req.householdId, row, req.username);
+  // trip: 'list' is "not starting a trip": tick the list, start nothing.
+  if (req.body.trip === true || req.body.trip === 'list') {
+    body.trip = trips.recordBought(req.householdId, row, req.username, { startTrip: req.body.trip === true });
+  }
   res.status(201).json(body);
 });
 

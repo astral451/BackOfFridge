@@ -1658,6 +1658,8 @@
   // currentTrip is the last copy read ({ id, count } or null), for the
   // count in the card's header.
   var currentTrip = null;
+  var listWaiting = null;       // id of the shopping list when it has rows waiting and no trip is going
+  var tripAnswer = null;        // { startIt, at }: this phone's answer to "Starting your trip?"
   // Where the last item saved on this phone went, so the next one starts
   // there. Per phone, since two people may be unpacking into different
   // rooms; forgotten after the same 3 hours a trip lasts.
@@ -1673,7 +1675,7 @@
   }
   // `item` is the server's answer to the save, carrying the trip it joined.
   function noteTripSave(payload, item) {
-    if (item && item.trip) {
+    if (item && item.trip && item.trip.id) {
       currentTrip = Object.assign({}, currentTrip || {}, item.trip);
     }
     if (payload.location) rememberLocation(payload.location);
@@ -1864,6 +1866,7 @@
           if (e.bought_at && e.added_by && people.indexOf(e.added_by) === -1) people.push(e.added_by);
         });
       }
+      listWaiting = !r.trip && r.list && r.list.entries.some(function (e) { return !e.bought_at; }) ? r.list.id : null;
       currentTrip = r.trip ? {
         id: r.trip.id,
         count: r.trip.count,
@@ -2275,12 +2278,50 @@
   }
 
   function postItem(payload) {
-    // trip: true puts it on the household's current shopping trip.
-    var body = Object.assign({ trip: true }, payload);
-    return apiFetch('/items', { method: 'POST', body: JSON.stringify(body) }).then(function (item) {
+    return askStartTrip().then(function (startIt) {
+      // trip: true puts it on the household's current shopping trip
+      // (starting one); 'list' only ticks off the shopping list.
+      var body = Object.assign({ trip: startIt ? true : 'list' }, payload);
+      return apiFetch('/items', { method: 'POST', body: JSON.stringify(body) });
+    }).then(function (item) {
       noteTripSave(payload, item);
+      if (item && item.trip && item.trip.id) loadCurrentTrip();
       refresh();
       return item;
+    });
+  }
+
+  // With a shopping list waiting and no trip going, the first purchase
+  // asks "Are you starting your shopping trip?" Yes starts one, which
+  // tells the household you're shopping; No just ticks the list. The
+  // answer is kept for the 3 hours a trip lasts, so it isn't asked on
+  // every scan. Resolves true to start/keep a trip.
+  function askStartTrip() {
+    if (currentTrip) return Promise.resolve(true);
+    if (tripAnswer && Date.now() - tripAnswer.at < 3 * 3600 * 1000) return Promise.resolve(tripAnswer.startIt);
+    if (!listWaiting) return Promise.resolve(true);
+    return new Promise(function (resolve) {
+      var box = document.getElementById('listAsk');
+      var actions = document.getElementById('listAskActions');
+      actions.textContent = '';
+      document.getElementById('listAskQ').textContent = 'Are you starting your shopping trip?';
+      [['Yes, start the trip', true], ['No, just tick the list', false]].forEach(function (o) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'small';
+        b.textContent = o[0];
+        b.addEventListener('click', function () {
+          tripAnswer = { startIt: o[1], at: Date.now() };
+          box.hidden = true;
+          if (!o[1]) return resolve(false);
+          // Yes is Start shopping: the list becomes the trip.
+          apiFetch('/trips/' + encodeURIComponent(listWaiting) + '/start', { method: 'POST' })
+            .then(function () { listWaiting = null; return loadCurrentTrip(); })
+            .catch(function () {}).then(function () { resolve(true); });
+        });
+        actions.appendChild(b);
+      });
+      box.hidden = false;
     });
   }
 

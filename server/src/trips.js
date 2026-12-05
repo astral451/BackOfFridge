@@ -57,9 +57,21 @@ function startTrip(householdId, username) {
 // the answer goes to confirmListed.
 // Returns { id, count, todo, ticked, maybe } - ticked is the row's name
 // (if any), maybe is [{ id, name, on_list }] of close-but-not-exact rows.
-const recordBought = db.transaction((householdId, item, username) => {
-  const trip = activeTrip(householdId) || startTrip(householdId, username);
+const recordBought = db.transaction((householdId, item, username, { startTrip: start = true } = {}) => {
   const list = plannedTrip(householdId);
+  let trip = activeTrip(householdId);
+  // "No, I'm not starting a trip": nobody is told anyone is shopping, but
+  // the list still gets ticked and close matches still asked about.
+  if (!trip && !start) {
+    const listed = list && findListed(list.id, item);
+    if (listed) {
+      db.prepare("UPDATE trip_entries SET item_id = ?, bought_at = datetime('now'), added_by = COALESCE(?, added_by) WHERE id = ?")
+        .run(item.id, username || null, listed.id);
+    }
+    const maybe = listed || !list ? [] : findSimilarListed([list.id], item).map((r) => ({ id: r.id, name: r.name, on_list: true }));
+    return { id: null, count: 0, todo: list ? todoCount(list.id) : 0, ticked: listed ? listed.name : null, maybe };
+  }
+  trip = trip || startTrip(householdId, username);
   const listed = findListed(trip.id, item) || (list && findListed(list.id, item));
   if (listed) {
     db.prepare(`

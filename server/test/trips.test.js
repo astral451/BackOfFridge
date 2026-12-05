@@ -283,6 +283,22 @@ test('buying something on the unstarted shopping list ticks it off the list', as
   assert.strictEqual(after.entries.filter((e) => !e.bought_at).length, 0);
 });
 
+test('"not starting a trip": the list is ticked but no trip is started', async () => {
+  db.prepare("INSERT INTO households (id, name, invite_code) VALUES (10, 'Tenth', 'ZYXWVUT8')").run();
+  const H = { 'x-test-household': '10' };
+  await call('POST', '/api/trips/list/entries', { name: 'Rice' }, H);
+  await call('POST', '/api/trips/list/entries', { name: 'Brown rice basmati' }, H);
+  const r = await call('POST', '/api/items', { name: 'rice', trip: 'list' }, H);
+  assert.strictEqual(r.body.trip.ticked, 'Rice');
+  assert.strictEqual(r.body.trip.id, null);
+  assert.strictEqual((await current(H)).body.trip, null); // nobody is "shopping now"
+  const m = await call('POST', '/api/items', { name: 'Basmati rice', trip: 'list' }, H);
+  assert.deepStrictEqual(m.body.trip.maybe.map((x) => x.name), ['Brown rice basmati']);
+  assert.strictEqual((await current(H)).body.trip, null);
+  const l = (await call('GET', '/api/trips/list', undefined, H)).body.list;
+  assert.strictEqual(l.entries.filter((e) => e.bought_at).length, 1);
+});
+
 test('Start shopping while a trip is already going joins the list to it', async () => {
   const going = (await current(H3)).body.trip;
   await addToList({ name: 'Bread' });

@@ -1159,3 +1159,8 @@ level instead of the query level — but that's not needed today.
   ignoring case) tick on their own; a close match only asks "Is "X" the "Y" on
   your list?" (Yes ticks it via `POST /api/trips/entries/:id/match`). It used to
   tick fuzzy matches silently.
+- **"Are you starting your shopping trip?"** With a shopping list waiting and
+  no trip going, the first purchase asks. Yes = Start shopping (list becomes the
+  trip, household sees "Shopping now"). No = items still tick off the list
+  (`trip: 'list'` on `POST /api/items`) but no trip is started. The answer
+  is remembered on that phone for 3 hours.
