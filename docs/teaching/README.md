@@ -28,6 +28,7 @@ gets a guide entry (or an update to its entry) as part of shipping it.
 ```
 docs/teaching/
   README.md              this file: conventions + topic index
+  quick-start.md         the front door: why it exists, then the minimum setup
   topics/<topic>.md      one page per topic, from TEMPLATE.md
   media/<topic>/         that topic's images and videos
     01-open-menu.png
@@ -65,6 +66,22 @@ and video starts from this same state so they look consistent.
 small (compress, 390px wide), and if the media folder passes roughly 50 MB,
 move videos to Git LFS or external hosting and leave links in the topic
 pages. This is an open decision; see below.
+
+## Quick start
+
+`quick-start.md` is the first page a new user sees: a short video of the
+builder saying why the app exists, the transcript underneath, then the
+minimum steps. The test for what belongs in it is whether a feature is needed
+to understand *why* the app exists. Anything else goes in a topic page.
+
+- **Transcript links.** The first time a term like "inventory" appears in the
+  transcript it links to its topic page.
+- **Only what exists.** The quick start and its links list only features
+  present on the branch. A feature branch adds its own topic page and its own
+  "What next" line, so no page ever describes something that isn't there yet.
+  Pages that are outlines are marked as stubs.
+- **Video.** The purpose video doesn't show the interface, so it won't go
+  stale when the UI changes.
 
 ## Topic page template
 
