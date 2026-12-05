@@ -2331,7 +2331,11 @@
     var payload = buildPayload();
     if (!payload) return;
     var request = editingItemId
-      ? apiFetch('/items/' + editingItemId, { method: 'PATCH', body: JSON.stringify(payload) }).then(refresh)
+      ? apiFetch('/items/' + editingItemId, { method: 'PATCH', body: JSON.stringify(payload) }).then(function (item) {
+        // The new name may match something on the shopping list.
+        if (item && item.ticked) showToast('Ticked "' + item.ticked + '" off the list');
+        return refresh();
+      })
       : postItem(payload);
     var backToTrip = editFromTrip;
     request.then(function () {

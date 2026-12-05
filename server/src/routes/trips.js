@@ -153,10 +153,21 @@ router.post('/:id/entries', requirePermission('items:write'), (req, res) => {
   res.status(result.added ? 201 : 200).json({ ...result.entry, added: result.added });
 });
 
-// PATCH /api/trips/entries/:id - body { quantity, unit } on a list row.
+// PATCH /api/trips/entries/:id - body { quantity, unit } on a list row,
+// or { name } to rename it (a row not bought yet). A rename rechecks
+// recently bought items: if one now matches, the row is ticked and the
+// answer carries `matched`, that item's name.
 router.patch('/entries/:id', requirePermission('items:write'), (req, res) => {
   const entry = trips.getEntry(req.householdId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'not found' });
+  if (typeof req.body.name === 'string' && req.body.quantity === undefined) {
+    const name = req.body.name.trim();
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    if (!trips.renameEntry(req.householdId, entry.id, name)) return res.status(409).json({ error: 'already bought' });
+    const matched = trips.recheckEntry(req.householdId, entry.id, req.username);
+    if (matched) log(`RECHECK ticked "${name}" for item "${matched}" by ${req.username} (household ${req.householdId})`);
+    return res.json({ ...trips.getEntry(req.householdId, entry.id), matched });
+  }
   const qty = readQuantity(req.body.quantity);
   if (qty.error) return res.status(400).json({ error: qty.error });
   const unit = typeof req.body.unit === 'string' ? req.body.unit.trim() : entry.unit;

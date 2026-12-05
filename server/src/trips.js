@@ -108,6 +108,52 @@ const confirmListed = db.transaction((householdId, entryId, itemId, username) =>
   return getEntry(householdId, entry.id);
 });
 
+// --- Rechecking after a rename -----------------------------------------
+// A scan often lands under Open Food Facts' wording ("Peanut butter and
+// jelly sandwiches") when the list says "Uncrustables". Once someone
+// renames the item (or the list row) so the two agree, they're matched
+// then. Only for things bought lately, so an old item being tidied
+// up can't tick off a new list row.
+const RECHECK_DAYS = 2;
+
+// An item bought lately and not yet ticked against a list row.
+function recentUnmatchedItems(householdId) {
+  return db.prepare(`
+    SELECT i.* FROM items i
+    WHERE i.household_id = ? AND i.created_at >= datetime('now', ?)
+      AND NOT EXISTS (SELECT 1 FROM trip_entries e WHERE e.item_id = i.id AND e.source IS NOT NULL)
+    ORDER BY i.created_at DESC, i.id DESC
+  `).all(requireHousehold(householdId), `-${RECHECK_DAYS} days`);
+}
+
+// After an item's name or barcode was edited: if it now matches a row
+// still to get (the trip going now, or the list), tick that row.
+// Returns the row's name, or null.
+function recheckItem(householdId, item, username) {
+  if (!recentUnmatchedItems(householdId).some((i) => i.id === item.id)) return null;
+  const list = plannedTrip(householdId);
+  const active = activeTrip(householdId);
+  const listed = (active && findListed(active.id, item)) || (list && findListed(list.id, item));
+  if (!listed) return null;
+  const done = confirmListed(householdId, listed.id, item.id, username);
+  return done ? done.name : null;
+}
+
+// After a list row was renamed: if a recently bought item now matches
+// it, tick it. Returns the item's name, or null.
+function recheckEntry(householdId, entryId, username) {
+  const entry = getEntry(householdId, entryId);
+  if (!entry || entry.bought_at) return null;
+  const hit = recentUnmatchedItems(householdId).find((i) => findListedAmong(entry, i));
+  if (!hit) return null;
+  return confirmListed(householdId, entry.id, hit.id, username) ? hit.name : null;
+}
+
+function findListedAmong(entry, item) {
+  return (entry.barcode && entry.barcode === item.barcode)
+    || entry.name.trim().toLowerCase() === String(item.name).trim().toLowerCase();
+}
+
 // List rows on the trip not got yet.
 function todoCount(tripId) {
   return db.prepare('SELECT COUNT(*) AS n FROM trip_entries WHERE trip_id = ? AND bought_at IS NULL').get(tripId).n;
@@ -311,6 +357,13 @@ function updateEntry(householdId, id, { quantity, unit }) {
   return getEntry(householdId, id);
 }
 
+// Renames a list row that isn't bought yet. Returns the row, or null.
+function renameEntry(householdId, id, name) {
+  const r = db.prepare('UPDATE trip_entries SET name = ? WHERE id = ? AND household_id = ? AND bought_at IS NULL')
+    .run(name, id, requireHousehold(householdId));
+  return r.changes ? getEntry(householdId, id) : null;
+}
+
 // Takes a row off the list. Only rows not yet bought.
 function removeEntry(householdId, id) {
   return db.prepare('DELETE FROM trip_entries WHERE id = ? AND household_id = ? AND bought_at IS NULL')
@@ -349,6 +402,6 @@ const startShopping = db.transaction((householdId, listId, username) => {
 
 module.exports = {
   IDLE_HOURS, activeTrip, getTrip, recordBought, tripView, endTrip,
-  plannedTrip, getEntry, confirmListed, addToList, updateEntry, removeEntry, setTicked, startShopping,
+  plannedTrip, getEntry, confirmListed, recheckItem, recheckEntry, renameEntry, addToList, updateEntry, removeEntry, setTicked, startShopping,
   addToTrip, overview,
 };

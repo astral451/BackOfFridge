@@ -1164,3 +1164,9 @@ level instead of the query level — but that's not needed today.
   trip, household sees "Shopping now"). No = items still tick off the list
   (`trip: 'list'` on `POST /api/items`) but no trip is started. The answer
   is remembered on that phone for 3 hours.
+- **Recheck after a rename.** A scan saved under Open Food Facts' wording
+  ("Peanut butter and jelly sandwiches") doesn't tick a list row called
+  "Uncrustables". Renaming the item (or its barcode) in the inventory, or
+  renaming the list row (new ✎ button on the list page, `PATCH
+  /api/trips/entries/:id { name }`), now rechecks: an exact match ticks the row.
+  Only items bought in the last 2 days (`RECHECK_DAYS`) are considered.

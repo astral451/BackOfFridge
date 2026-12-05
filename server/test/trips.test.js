@@ -299,6 +299,45 @@ test('"not starting a trip": the list is ticked but no trip is started', async (
   assert.strictEqual(l.entries.filter((e) => e.bought_at).length, 1);
 });
 
+test('renaming an item, or a list row, rechecks the list', async () => {
+  db.prepare("INSERT INTO households (id, name, invite_code) VALUES (11, 'Eleventh', 'ZYXWVUT7')").run();
+  const H = { 'x-test-household': '11' };
+  const add = (name) => call('POST', '/api/trips/list/entries', { name }, H);
+  await add('Uncrustables');
+  await add('Tortillas');
+  // Scanned under Open Food Facts' wording: nothing matches.
+  const pbj = await call('POST', '/api/items', { name: 'Peanut butter and jelly sandwiches', trip: 'list' }, H);
+  assert.strictEqual(pbj.body.trip.ticked, null);
+  // Renaming the item to the list's word ticks the row.
+  const renamed = await call('PATCH', `/api/items/${pbj.body.id}`, { name: 'uncrustables' }, H);
+  assert.strictEqual(renamed.body.ticked, 'Uncrustables');
+  let l = (await call('GET', '/api/trips/list', undefined, H)).body.list;
+  assert.ok(l.entries.find((e) => e.name.toLowerCase() === 'uncrustables').bought_at);
+  // Renaming it again doesn't tick anything else.
+  assert.strictEqual((await call('PATCH', `/api/items/${pbj.body.id}`, { name: 'Tortillas' }, H)).body.ticked, undefined);
+
+  // Other way round: the list row is renamed to the scanned name.
+  const wraps = await call('POST', '/api/items', { name: 'Flour wraps', trip: 'list' }, H);
+  const row = l.entries.find((e) => e.name === 'Tortillas');
+  const r = await call('PATCH', `/api/trips/entries/${row.id}`, { name: 'flour wraps' }, H);
+  assert.strictEqual(r.body.matched, 'Flour wraps');
+  assert.ok(r.body.bought_at);
+  // A rename that matches nothing just renames.
+  await add('Milk');
+  l = (await call('GET', '/api/trips/list', undefined, H)).body.list;
+  const milk = l.entries.find((e) => e.name === 'Milk');
+  const r2 = await call('PATCH', `/api/trips/entries/${milk.id}`, { name: 'Whole milk' }, H);
+  assert.strictEqual(r2.body.matched, null);
+  assert.strictEqual(r2.body.name, 'Whole milk');
+  // An item bought long ago isn't matched by a later rename.
+  db.prepare("UPDATE items SET created_at = datetime('now', '-5 days') WHERE id = ?").run(wraps.body.id);
+  await add('Old thing');
+  const old = await call('POST', '/api/items', { name: 'Bagels', trip: 'list' }, H);
+  db.prepare("UPDATE items SET created_at = datetime('now', '-5 days') WHERE id = ?").run(old.body.id);
+  const late = await call('PATCH', `/api/items/${old.body.id}`, { name: 'Old thing' }, H);
+  assert.strictEqual(late.body.ticked, undefined);
+});
+
 test('Start shopping while a trip is already going joins the list to it', async () => {
   const going = (await current(H3)).body.trip;
   await addToList({ name: 'Bread' });

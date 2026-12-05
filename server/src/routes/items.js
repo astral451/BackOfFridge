@@ -253,7 +253,16 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
     store.recordEvent(req.householdId, existing.id, existing.name, 'edited', updates, req.username);
   }
 
-  res.json(serialize(row));
+  // A new name (or barcode) may now match something on the list.
+  const body = serialize(row);
+  if (updates.name !== undefined || updates.barcode !== undefined) {
+    const ticked = trips.recheckItem(req.householdId, row, req.username);
+    if (ticked) {
+      log(`RECHECK ticked "${ticked}" for item "${row.name}" by ${req.username} (household ${req.householdId})`);
+      body.ticked = ticked;
+    }
+  }
+  res.json(body);
 });
 
 // Reduce an active item's quantity by `amount` (or all of it if omitted/>=
