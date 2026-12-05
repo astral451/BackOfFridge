@@ -1162,3 +1162,22 @@ To make that hold structurally rather than by developer discipline alone:
 If this stops feeling sufficient later, the fallback is the separate-SQLite-
 file-per-family option above, which enforces isolation at the filesystem
 level instead of the query level — but that's not needed today.
+
+- **Purchases tick off the shopping list (fix).** Saving a purchase now ticks
+  a matching row on the shopping list even before "Start shopping" (it used
+  to look only at the trip going now). Exact matches (barcode, or same name
+  ignoring case) tick on their own; a close match only asks "Is "X" the "Y" on
+  your list?" (Yes ticks it via `POST /api/trips/entries/:id/match`). It used to
+  tick fuzzy matches silently.
+- **"Are you starting your shopping trip?"** With a shopping list waiting and
+  no trip going, the first purchase asks. Yes = Start shopping (list becomes the
+  trip, household sees "Shopping now"). No = items still tick off the list
+  (`trip: 'list'` on `POST /api/items`) but no trip is started. The answer
+  is remembered on that phone for 3 hours.
+- **Recheck after a rename.** A scan saved under Open Food Facts' wording
+  ("Peanut butter and jelly sandwiches") doesn't tick a list row called
+  "Uncrustables". Renaming the item (or its barcode) in the inventory, or
+  renaming the list row (new ✎ button on the list page, `PATCH
+  /api/trips/entries/:id { name }`), now rechecks: an exact match ticks the row.
+  Only items bought in the last 2 days (`RECHECK_DAYS`) and after the list row
+  was written are considered.

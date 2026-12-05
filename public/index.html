@@ -225,6 +225,12 @@
     <button type="button" id="noticeClose" class="trip-notice-close" aria-label="Dismiss">✕</button>
   </div>
 
+  <!-- "Is this on your list as ...?": a saved item that only nearly matches a list row. -->
+  <div id="listAsk" class="list-ask" role="alertdialog" aria-labelledby="listAskQ" hidden>
+    <p id="listAskQ" class="list-ask-q"></p>
+    <div id="listAskActions" class="list-ask-actions"></div>
+  </div>
+
   <script src="connection.js"></script>
   <script src="app.js"></script>
 </body>

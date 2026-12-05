@@ -121,6 +121,10 @@
         .filter(Boolean).join(' · ');
       rowText(main, r.name, detail || 'tap to set how many');
       main.addEventListener('click', function () { setQuantity(r); });
+      var rename = el('button', 'row-icon-btn', '✎');
+      rename.type = 'button';
+      rename.setAttribute('aria-label', 'Rename ' + r.name);
+      rename.addEventListener('click', function () { renameRow(r); });
       var remove = el('button', 'row-icon-btn', '✕');
       remove.type = 'button';
       remove.setAttribute('aria-label', 'Take ' + r.name + ' off the list');
@@ -128,9 +132,24 @@
         apiFetch('/trips/entries/' + r.id, { method: 'DELETE' }).then(load).catch(function (err) { alert(err.message); });
       });
       li.appendChild(main);
+      li.appendChild(rename);
       li.appendChild(remove);
       ul.appendChild(li);
     });
+  }
+
+  // Renaming a row rechecks what was bought lately: if something now
+  // matches (say a scan saved as "Peanut butter and jelly sandwiches"
+  // and the row becomes that), the server ticks it off.
+  function renameRow(r) {
+    var input = window.prompt('Rename "' + r.name + '" to:', r.name);
+    if (input === null || !input.trim() || input.trim() === r.name) return;
+    apiFetch('/trips/entries/' + r.id, { method: 'PATCH', body: JSON.stringify({ name: input.trim() }) })
+      .then(function (row) {
+        if (row.matched) say('Ticked "' + row.name + '" off: it matches "' + row.matched + '", bought lately.', 'found');
+        return load();
+      })
+      .catch(function (err) { alert(err.message); });
   }
 
   function setQuantity(r) {
