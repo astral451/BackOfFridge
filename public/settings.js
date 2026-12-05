@@ -143,6 +143,41 @@
     });
   });
 
+  // ----- Change password -----
+
+  var pwForm = document.getElementById('passwordForm');
+  var pwBtn = document.getElementById('changePasswordBtn');
+  var pwMsg = document.getElementById('passwordMsg');
+
+  function closePasswordForm() {
+    pwForm.reset();
+    pwForm.classList.add('hidden');
+    pwBtn.classList.remove('hidden');
+  }
+
+  pwBtn.addEventListener('click', function () {
+    pwBtn.classList.add('hidden');
+    pwForm.classList.remove('hidden');
+    document.getElementById('currentPassword').focus();
+  });
+  document.getElementById('passwordCancel').addEventListener('click', closePasswordForm);
+
+  pwForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var next = document.getElementById('newPassword').value;
+    if (next !== document.getElementById('confirmPassword').value) {
+      alert('The two new passwords don\'t match.');
+      return;
+    }
+    apiFetch('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword: document.getElementById('currentPassword').value, newPassword: next })
+    }).then(function () {
+      closePasswordForm();
+      pwMsg.textContent = 'Password changed. Your other devices have been logged out.';
+    }).catch(function (err) { alert(err.message); });
+  });
+
   renderActiveChip(currentTheme());
   loadWhoAmI();
 })();

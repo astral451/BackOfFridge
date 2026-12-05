@@ -117,6 +117,30 @@ router.post('/logout', (req, res) => {
   res.status(204).end();
 });
 
+// POST /api/auth/change-password - body: { currentPassword, newPassword }.
+// Keeps this session logged in and logs out every other one.
+router.post('/change-password', (req, res) => {
+  const token = auth.getSessionTokenFromReq(req);
+  const session = auth.verifySessionToken(token);
+  if (!session) return res.status(401).json({ error: 'not logged in' });
+  const currentPassword = req.body.currentPassword || '';
+  const newPassword = req.body.newPassword || '';
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: `new password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+  }
+  const user = db.prepare('SELECT id, username, password_hash FROM users WHERE id = ?').get(session.userId);
+  if (!user || !auth.verifyPassword(currentPassword, user.password_hash)) {
+    log(`PASSWORD CHANGE FAILED for "${session.username}" from ${req.ip} - wrong current password`);
+    return res.status(400).json({ error: 'current password is wrong' });
+  }
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(newPassword), user.id);
+  auth.destroyUserSessions(user.id);
+  const newToken = auth.createSession(user.id);
+  auth.setSessionCookie(req, res, newToken);
+  log(`PASSWORD CHANGED for "${user.username}"; other sessions logged out`);
+  res.status(204).end();
+});
+
 // GET /api/auth/me - current logged-in user, or 401 if not logged in
 router.get('/me', (req, res) => {
   const session = auth.verifySessionToken(auth.getSessionTokenFromReq(req));

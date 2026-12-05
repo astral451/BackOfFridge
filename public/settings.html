@@ -48,6 +48,19 @@
     </section>
 
     <section class="settings-section">
+      <h2>Password</h2>
+      <button class="small" type="button" id="changePasswordBtn">Change password</button>
+      <form id="passwordForm" class="hidden">
+        <input type="password" id="currentPassword" placeholder="Current password" autocomplete="current-password" required>
+        <input type="password" id="newPassword" placeholder="New password (6+ characters)" autocomplete="new-password" minlength="6" required>
+        <input type="password" id="confirmPassword" placeholder="New password again" autocomplete="new-password" required>
+        <button type="submit">Save</button>
+        <button type="button" class="small" id="passwordCancel">Cancel</button>
+      </form>
+      <p class="settings-desc" id="passwordMsg">Changing it logs you out on your other devices.</p>
+    </section>
+
+    <section class="settings-section">
       <h2>Appearance</h2>
       <p class="settings-desc">Auto matches your browser or device's own light/dark setting.</p>
       <div class="chip-row" id="themeChips">
