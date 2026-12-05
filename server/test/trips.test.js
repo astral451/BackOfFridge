@@ -329,6 +329,17 @@ test('renaming an item, or a list row, rechecks the list', async () => {
   const r2 = await call('PATCH', `/api/trips/entries/${milk.id}`, { name: 'Whole milk' }, H);
   assert.strictEqual(r2.body.matched, null);
   assert.strictEqual(r2.body.name, 'Whole milk');
+  // Bought before the list note was written: not what the note was for.
+  const early = await call('POST', '/api/items', { name: 'Red bell', trip: 'list' }, H);
+  db.prepare("UPDATE items SET created_at = datetime('now', '-1 hours') WHERE id = ?").run(early.body.id);
+  await add('Red pepper');
+  const note = (await call('GET', '/api/trips/list', undefined, H)).body.list.entries.find((e) => e.name === 'Red pepper');
+  assert.strictEqual((await call('PATCH', `/api/items/${early.body.id}`, { name: 'Red pepper' }, H)).body.ticked, undefined);
+  const note2 = await call('PATCH', `/api/trips/entries/${note.id}`, { name: 'red pepper' }, H);
+  assert.strictEqual(note2.body.matched, null);
+  // Bought after the note was written: renaming the item ticks it.
+  const later = await call('POST', '/api/items', { name: 'Red bell', trip: 'list' }, H);
+  assert.strictEqual((await call('PATCH', `/api/items/${later.body.id}`, { name: 'red pepper' }, H)).body.ticked, 'red pepper');
   // An item bought long ago isn't matched by a later rename.
   db.prepare("UPDATE items SET created_at = datetime('now', '-5 days') WHERE id = ?").run(wraps.body.id);
   await add('Old thing');

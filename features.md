@@ -1169,4 +1169,5 @@ level instead of the query level — but that's not needed today.
   "Uncrustables". Renaming the item (or its barcode) in the inventory, or
   renaming the list row (new ✎ button on the list page, `PATCH
   /api/trips/entries/:id { name }`), now rechecks: an exact match ticks the row.
-  Only items bought in the last 2 days (`RECHECK_DAYS`) are considered.
+  Only items bought in the last 2 days (`RECHECK_DAYS`) and after the list row
+  was written are considered.

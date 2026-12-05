@@ -117,13 +117,14 @@ const confirmListed = db.transaction((householdId, entryId, itemId, username) =>
 const RECHECK_DAYS = 2;
 
 // An item bought lately and not yet ticked against a list row.
-function recentUnmatchedItems(householdId) {
+function recentUnmatchedItems(householdId, since = null) {
   return db.prepare(`
     SELECT i.* FROM items i
     WHERE i.household_id = ? AND i.created_at >= datetime('now', ?)
+      AND (? IS NULL OR i.created_at >= ?)
       AND NOT EXISTS (SELECT 1 FROM trip_entries e WHERE e.item_id = i.id AND e.source IS NOT NULL)
     ORDER BY i.created_at DESC, i.id DESC
-  `).all(requireHousehold(householdId), `-${RECHECK_DAYS} days`);
+  `).all(requireHousehold(householdId), `-${RECHECK_DAYS} days`, since, since);
 }
 
 // After an item's name or barcode was edited: if it now matches a row
@@ -133,8 +134,10 @@ function recheckItem(householdId, item, username) {
   if (!recentUnmatchedItems(householdId).some((i) => i.id === item.id)) return null;
   const list = plannedTrip(householdId);
   const active = activeTrip(householdId);
-  const listed = (active && findListed(active.id, item)) || (list && findListed(list.id, item));
-  if (!listed) return null;
+  let listed = (active && findListed(active.id, item)) || (list && findListed(list.id, item));
+  // The oldest matching row is the one tried; if even it was written
+  // after this was bought, none of them were waiting for it.
+  if (!listed || listed.created_at > item.created_at) return null;
   const done = confirmListed(householdId, listed.id, item.id, username);
   return done ? done.name : null;
 }
@@ -144,7 +147,7 @@ function recheckItem(householdId, item, username) {
 function recheckEntry(householdId, entryId, username) {
   const entry = getEntry(householdId, entryId);
   if (!entry || entry.bought_at) return null;
-  const hit = recentUnmatchedItems(householdId).find((i) => findListedAmong(entry, i));
+  const hit = recentUnmatchedItems(householdId, entry.created_at).find((i) => findListedAmong(entry, i));
   if (!hit) return null;
   return confirmListed(householdId, entry.id, hit.id, username) ? hit.name : null;
 }
