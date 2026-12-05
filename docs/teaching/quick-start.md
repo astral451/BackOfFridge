@@ -20,7 +20,7 @@ jump to how it works. Link only to topic pages that exist on this branch.
 Example of the linking style (placeholder wording, not the real script):
 
   "...everything I buy goes into the [inventory](topics/inventory.md), and
-  each thing gets an [area](topics/locations.md) like the fridge or the
+  each thing gets a [location](topics/locations.md) like the fridge or the
   pantry, so I can see where it is..."
 -->
 
@@ -30,12 +30,12 @@ Example of the linking style (placeholder wording, not the real script):
 
 These are the minimum. Each step links to its topic page for the detail.
 
-1. **Add your areas.** Areas are the places you keep food: fridge, freezer,
-   pantry. See [Areas (locations)](topics/locations.md).
+1. **Add your locations.** Locations are the places you keep food: fridge, freezer,
+   pantry. See [Locations](topics/locations.md).
 2. **Add what you have.** Tap **+** (or use Quick add) and log an item with a
-   name, an area, a quantity and, for perishables, an expiration date. See
+   name, a location, a quantity and, for perishables, an expiration date. See
    [Inventory](topics/inventory.md).
-3. **Look at the list.** Items are grouped by area, and ones expiring soon are
+3. **Look at the list.** Items are grouped by location, and ones expiring soon are
    marked. See [Inventory](topics/inventory.md).
 4. **Use things up.** Open an item's ⋯ menu and choose Consumed or Throw out.
    (Topic page to come.)
@@ -49,4 +49,4 @@ Only features that exist on the branch you are reading are listed here. Each
 feature branch adds its own line when it ships.
 
 - [Inventory](topics/inventory.md)
-- [Areas (locations)](topics/locations.md)
+- [Locations](topics/locations.md)
