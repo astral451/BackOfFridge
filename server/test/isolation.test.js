@@ -270,6 +270,7 @@ const HOUSEHOLD_ENDPOINTS = [
   ['patch', '/api/trips/entries/1', { quantity: 1 }],
   ['del', '/api/trips/entries/1'],
   ['post', '/api/trips/entries/1/tick', {}],
+  ['post', '/api/trips/entries/1/match', { item_id: 1 }],
   ['post', '/api/trips/00000000-0000-4000-8000-000000000000/start', {}],
   ['post', '/api/trips/00000000-0000-4000-8000-000000000000/end', {}],
   ['get', '/api/locations'],
