@@ -13,18 +13,32 @@ using it. Everything else lives in the topic pages, linked as you go.
 ### Transcript
 
 <!--
-Write this after recording, close to word for word (it doubles as the
-accessibility text). Link a term the first time it comes up, so a reader can
-jump to how it works. Link only to topic pages that exist on this branch.
-
-Example of the linking style (placeholder wording, not the real script):
-
-  "...everything I buy goes into the [inventory](topics/inventory.md), and
-  each thing gets a [location](topics/locations.md) like the fridge or the
-  pantry, so I can see where it is..."
+Draft script, adapted from what the author said aloud. Re-check it against the
+recording and keep it close to what is actually said. Terms link to topic pages
+the first time they appear. Link only to pages that exist on this branch.
 -->
 
-*Transcript goes here once the video is recorded.*
+This app started with a package of fruit. I was going through the fridge and
+found some we had never even opened, a week or two past its date. My wife said,
+"I forgot we even had that," and honestly, I do the same thing. I forget what's
+in there.
+
+It gets worse when you're not the one doing the shopping. If you don't know
+what was bought, you can't know what's in the house. And with kids at home,
+they might want something and not realize we already have it. We could tell
+them, but they should be able to look it up, the way you check your calendar
+for a meeting you scheduled a long time ago.
+
+An [inventory](topics/inventory.md) is really just writing down what you have
+and how much of it. With food there's also an expiration date, and in a
+household like mine there are several [locations](topics/locations.md) to keep
+things. So what I wanted was simple: I bought this today, I put it in this
+place, and it's good until a certain date in the future.
+
+As you shop, you record what you bought and where it lives, so everyone in the
+house can see what's there before it goes to waste.
+
+*Draft. The video is not recorded yet.*
 
 ## Set it up in five steps
 
