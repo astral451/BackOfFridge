@@ -171,6 +171,16 @@ router.delete('/entries/:id', requirePermission('items:write'), (req, res) => {
   res.status(204).end();
 });
 
+// POST /api/trips/entries/:id/match - body { item_id }. The answer "yes"
+// to "Is this on your list as ...?": the saved item is that row, which
+// gets ticked off.
+router.post('/entries/:id/match', requirePermission('items:write'), (req, res) => {
+  const entry = trips.confirmListed(req.householdId, req.params.id, req.body.item_id, req.username);
+  if (!entry) return res.status(404).json({ error: 'not found, or already got' });
+  log(`MATCHED "${entry.name}" to item ${entry.item_id} by ${req.username} (household ${req.householdId})`);
+  res.json(entry);
+});
+
 // POST /api/trips/entries/:id/tick - body { ticked }. Tick a list row off
 // by hand (got it, nothing to save), or untick one ticked by hand.
 router.post('/entries/:id/tick', requirePermission('items:write'), (req, res) => {

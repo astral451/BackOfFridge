@@ -68,7 +68,7 @@ test('two people saving land in one shared trip, newest first', async () => {
   assert.match(a.body.trip.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.strictEqual(a.body.trip.count, 1);
   const b = await buy('Bread', {}, { 'x-test-user': 'alex' });
-  assert.deepStrictEqual(b.body.trip, { id: a.body.trip.id, count: 2, todo: 0, ticked: null });
+  assert.deepStrictEqual(b.body.trip, { id: a.body.trip.id, count: 2, todo: 0, ticked: null, maybe: [] });
 
   const trip = (await current()).body.trip;
   assert.strictEqual(trip.id, a.body.trip.id);
@@ -214,20 +214,35 @@ test('Start shopping: the list becomes the trip, and saves tick it off', async (
   // Same name, different case: ticks Coffee. Barcode: ticks Cereal though
   // the scanned name differs. Something not listed: a new row.
   const c = await buy('COFFEE', {}, H3);
-  assert.deepStrictEqual(c.body.trip, { id: l.id, count: 1, todo: 3, ticked: 'Coffee' });
+  assert.deepStrictEqual(c.body.trip, { id: l.id, count: 1, todo: 3, ticked: 'Coffee', maybe: [] });
   const w = await buy('Frosted Mini Wheats', { barcode: '0041192100147' }, H3);
   assert.strictEqual(w.body.trip.ticked, 'Cereal');
   const j = await buy('Jam', {}, H3);
   assert.strictEqual(j.body.trip.ticked, null);
   assert.strictEqual(j.body.trip.count, 3);
 
-  // Not an exact name, but close: still ticks the listed row.
+  // Not an exact name, but close: nothing is ticked on its own. The save
+  // says which listed rows might match, and "yes" ticks that row.
   await call('POST', `/api/trips/${l.id}/entries`, { name: 'Pie crust' }, H3);
   await call('POST', `/api/trips/${l.id}/entries`, { name: 'Pure sparkling water' }, H3);
   const pc = await buy('Pie crusts', {}, H3);
-  assert.strictEqual(pc.body.trip.ticked, 'Pie crust');
+  assert.strictEqual(pc.body.trip.ticked, null);
+  assert.deepStrictEqual(pc.body.trip.maybe.map((m) => m.name), ['Pie crust']);
+  assert.strictEqual(pc.body.trip.maybe[0].on_list, false);
+  const pieRow = (await current(H3)).body.trip.entries.find((e) => e.name === 'Pie crust');
+  assert.ok(!pieRow.bought_at);
+  const yes = await call('POST', `/api/trips/entries/${pc.body.trip.maybe[0].id}/match`, { item_id: pc.body.id }, H3);
+  assert.strictEqual(yes.status, 200);
+  assert.ok(yes.body.bought_at);
   const sw = await buy('Sparkling Natural Mineral Water', {}, H3);
-  assert.strictEqual(sw.body.trip.ticked, 'Pure sparkling water');
+  assert.deepStrictEqual(sw.body.trip.maybe.map((m) => m.name), ['Pure sparkling water']);
+  // Declined ("no"): the row stays, and the saved item stays its own row.
+  const afterNo = (await current(H3)).body.trip.entries;
+  assert.ok(!afterNo.find((e) => e.name === 'Pure sparkling water').bought_at);
+  // Another household can't match its rows.
+  assert.strictEqual((await call('POST', `/api/trips/entries/${sw.body.trip.maybe[0].id}/match`, { item_id: sw.body.id })).status, 404);
+  // Take the unmatched row off so the counts below stay as they were.
+  await call('DELETE', `/api/trips/entries/${sw.body.trip.maybe[0].id}`, undefined, H3);
 
   // Bananas ticked by hand: on the trip, but not a saved item.
   const trip = (await current(H3)).body.trip;
@@ -244,6 +259,28 @@ test('Start shopping: the list becomes the trip, and saves tick it off', async (
   assert.strictEqual((await call('DELETE', `/api/trips/entries/${coffeeRow.id}`, undefined, H3)).status, 409);
   await call('POST', `/api/trips/entries/${bananas.id}/tick`, { ticked: false }, H3);
   assert.deepStrictEqual(names((await current(H3)).body.trip.entries.filter((e) => !e.bought_at)).sort(), ['Bananas', 'Eggs']);
+});
+
+test('buying something on the unstarted shopping list ticks it off the list', async () => {
+  db.prepare("INSERT INTO households (id, name, invite_code) VALUES (9, 'Ninth', 'ZYXWVUT9')").run();
+  const H = { 'x-test-household': '9' };
+  const add = (name) => call('POST', '/api/trips/list/entries', { name }, H);
+  await add('Butter');
+  await add('Orange juice');
+  const b = await buy('butter', {}, H);
+  assert.strictEqual(b.body.trip.ticked, 'Butter');
+  assert.deepStrictEqual(b.body.trip.maybe, []);
+  const l = (await call('GET', '/api/trips/list', undefined, H)).body.list;
+  assert.ok(l.entries.find((e) => e.name === 'butter' || e.name === 'Butter').bought_at);
+  assert.ok(!l.entries.find((e) => e.name === 'Orange juice').bought_at);
+  // A close match on the list is only offered, and "yes" ticks it.
+  const oj = await buy('Orange juice pulp free', {}, H);
+  assert.strictEqual(oj.body.trip.ticked, null);
+  assert.deepStrictEqual(oj.body.trip.maybe.map((m) => [m.name, m.on_list]), [['Orange juice', true]]);
+  const yes = await call('POST', `/api/trips/entries/${oj.body.trip.maybe[0].id}/match`, { item_id: oj.body.id }, H);
+  assert.ok(yes.body.bought_at);
+  const after = (await call('GET', '/api/trips/list', undefined, H)).body.list;
+  assert.strictEqual(after.entries.filter((e) => !e.bought_at).length, 0);
 });
 
 test('Start shopping while a trip is already going joins the list to it', async () => {

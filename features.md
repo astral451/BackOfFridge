@@ -1152,3 +1152,10 @@ To make that hold structurally rather than by developer discipline alone:
 If this stops feeling sufficient later, the fallback is the separate-SQLite-
 file-per-family option above, which enforces isolation at the filesystem
 level instead of the query level — but that's not needed today.
+
+- **Purchases tick off the shopping list (fix).** Saving a purchase now ticks
+  a matching row on the shopping list even before "Start shopping" (it used
+  to look only at the trip going now). Exact matches (barcode, or same name
+  ignoring case) tick on their own; a close match only asks "Is "X" the "Y" on
+  your list?" (Yes ticks it via `POST /api/trips/entries/:id/match`). It used to
+  tick fuzzy matches silently.

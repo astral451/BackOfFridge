@@ -49,14 +49,18 @@ function startTrip(householdId, username) {
 
 // Adds a just-saved item to the household's current trip, starting one if
 // there isn't one. Both people's phones save into the same trip.
-// Returns { id, count }.
-// If the item is on the trip's list (same barcode, or same name ignoring
-// case and spaces), that row is ticked off instead: it gets the item and
-// the time, and keeps the name it was listed under.
-// Returns { id, count, ticked } - ticked is the list row's name, if any.
+// If the item is already on the trip's rows or on the shopping list (same
+// barcode, or same name ignoring case and spaces), that row is ticked off
+// instead: it gets the item and the time, and keeps the name it was
+// listed under. A row that is only a close match is NOT ticked; it comes
+// back in `maybe` so the app can ask "Is this on your list as ...?" and
+// the answer goes to confirmListed.
+// Returns { id, count, todo, ticked, maybe } - ticked is the row's name
+// (if any), maybe is [{ id, name, on_list }] of close-but-not-exact rows.
 const recordBought = db.transaction((householdId, item, username) => {
   const trip = activeTrip(householdId) || startTrip(householdId, username);
-  const listed = findListed(trip.id, item) || findSimilarListed(trip.id, item);
+  const list = plannedTrip(householdId);
+  const listed = findListed(trip.id, item) || (list && findListed(list.id, item));
   if (listed) {
     db.prepare(`
       UPDATE trip_entries SET item_id = ?, bought_at = datetime('now'), added_by = COALESCE(?, added_by)
@@ -69,7 +73,27 @@ const recordBought = db.transaction((householdId, item, username) => {
     `).run(trip.id, householdId, item.name, item.barcode || null, item.quantity, item.unit || '', item.id, username || null);
   }
   db.prepare("UPDATE trips SET last_activity_at = datetime('now') WHERE id = ?").run(trip.id);
-  return { id: trip.id, count: boughtCount(trip.id), todo: todoCount(trip.id), ticked: listed ? listed.name : null };
+  const maybe = listed ? [] : findSimilarListed([trip.id, list && list.id].filter(Boolean), item)
+    .map((r) => ({ id: r.id, name: r.name, on_list: !!list && r.trip_id === list.id }));
+  return { id: trip.id, count: boughtCount(trip.id), todo: todoCount(trip.id), ticked: listed ? listed.name : null, maybe };
+});
+
+// The answer to "Is this on your list as ...?": ties a saved item to an
+// unticked row and ticks it. The item was already put on the trip as its
+// own row when it was saved; that row goes, so it's counted once.
+// Returns the ticked row, or null if the row or item isn't this
+// household's or the row was already got.
+const confirmListed = db.transaction((householdId, entryId, itemId, username) => {
+  const entry = getEntry(householdId, entryId);
+  const item = db.prepare('SELECT id FROM items WHERE id = ? AND household_id = ?').get(itemId, requireHousehold(householdId));
+  if (!entry || !item || entry.bought_at) return null;
+  db.prepare('DELETE FROM trip_entries WHERE household_id = ? AND item_id = ? AND id != ? AND source IS NULL')
+    .run(householdId, item.id, entry.id);
+  db.prepare(`
+    UPDATE trip_entries SET item_id = ?, bought_at = datetime('now'), added_by = COALESCE(?, added_by)
+    WHERE id = ?
+  `).run(item.id, username || null, entry.id);
+  return getEntry(householdId, entry.id);
 });
 
 // List rows on the trip not got yet.
@@ -87,24 +111,20 @@ function findListed(tripId, item) {
   `).get(tripId, item.barcode || null, item.name) || null;
 }
 
-// Fallback when nothing matches exactly: the unticked row whose name is
-// closest to the saved item's ("Pie crust" listed, "Pie crusts" bought;
-// "Pure sparkling water" listed, "Sparkling Natural Mineral Water"
-// bought). Same fuzzy score as barcode linking; best one at or over the
-// threshold, oldest first on a tie. Only used when saving, not when
-// adding to a list, so two similar rows can still be listed on purpose.
-function findSimilarListed(tripId, item) {
-  const rows = db.prepare('SELECT * FROM trip_entries WHERE trip_id = ? AND bought_at IS NULL ORDER BY id').all(tripId);
-  let best = null;
-  let bestScore = THRESHOLD;
-  for (const r of rows) {
-    const sc = score(r.name, item.name);
-    if (sc >= bestScore && (!best || sc > bestScore)) {
-      best = r;
-      bestScore = sc;
-    }
-  }
-  return best;
+// Close matches when nothing matches exactly: the unticked rows on these
+// trips (the trip going now, the shopping list) whose names are closest
+// to the saved item's ("Pie crust" listed, "Pie crusts" bought; "Pure
+// sparkling water" listed, "Sparkling Natural Mineral Water" bought).
+// Same fuzzy score as barcode linking; best first, at most MAX. These
+// are only offered to the user, never ticked on their own.
+function findSimilarListed(tripIds, item, max = 3) {
+  const rows = tripIds.flatMap((id) => db.prepare('SELECT * FROM trip_entries WHERE trip_id = ? AND bought_at IS NULL ORDER BY id').all(id));
+  return rows
+    .map((r) => ({ r, sc: score(r.name, item.name) }))
+    .filter((x) => x.sc >= THRESHOLD)
+    .sort((x, y) => y.sc - x.sc)
+    .slice(0, max)
+    .map((x) => x.r);
 }
 
 // How many items this trip has saved (rows ticked off by hand without
@@ -317,6 +337,6 @@ const startShopping = db.transaction((householdId, listId, username) => {
 
 module.exports = {
   IDLE_HOURS, activeTrip, getTrip, recordBought, tripView, endTrip,
-  plannedTrip, getEntry, addToList, updateEntry, removeEntry, setTicked, startShopping,
+  plannedTrip, getEntry, confirmListed, addToList, updateEntry, removeEntry, setTicked, startShopping,
   addToTrip, overview,
 };

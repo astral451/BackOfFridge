@@ -1678,6 +1678,52 @@
     }
     if (payload.location) rememberLocation(payload.location);
     renderTripCount();
+    if (item && item.trip && item.trip.maybe && item.trip.maybe.length) {
+      askListMatch({ id: item.id, name: item.name }, item.trip.maybe);
+    }
+  }
+
+  // "Is this on your list as ...?": the saved item nearly matches rows
+  // still to get. Yes ticks that row off; No leaves them. Questions queue
+  // up when items are saved quickly, one shown at a time.
+  var listAskQueue = [];
+  function askListMatch(item, maybe) {
+    listAskQueue.push({ item: item, maybe: maybe });
+    if (document.getElementById('listAsk').hidden) showNextListAsk();
+  }
+  function showNextListAsk() {
+    var box = document.getElementById('listAsk');
+    var next = listAskQueue.shift();
+    if (!next) { box.hidden = true; return; }
+    var actions = document.getElementById('listAskActions');
+    actions.textContent = '';
+    var one = next.maybe.length === 1;
+    document.getElementById('listAskQ').textContent = one
+      ? 'Is "' + next.item.name + '" the "' + next.maybe[0].name + '" on your list?'
+      : 'Is "' + next.item.name + '" one of these on your list?';
+    next.maybe.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'small';
+      b.textContent = one ? 'Yes, tick it off' : m.name;
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(actions.querySelectorAll('button'), function (x) { x.disabled = true; });
+        apiFetch('/trips/entries/' + encodeURIComponent(m.id) + '/match', {
+          method: 'POST', body: JSON.stringify({ item_id: next.item.id }),
+        }).then(function () {
+          showToast('Ticked "' + m.name + '" off the list');
+          return loadCurrentTrip();
+        }).catch(function (err) { alert(err.message); }).then(showNextListAsk);
+      });
+      actions.appendChild(b);
+    });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'small';
+    no.textContent = one ? 'No' : 'None of these';
+    no.addEventListener('click', showNextListAsk);
+    actions.appendChild(no);
+    box.hidden = false;
   }
   // "Trip: 3 saved", plus "· 5 to get" while there's shopping-list left.
   function renderTripCount() {
