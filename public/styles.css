@@ -1325,3 +1325,17 @@ a.trip-row { text-decoration: none; }
 .src-side .muted { flex: 0 0 100%; }
 .src-side .amt-pick, .src-side .unit-pick { flex: 1 1 7em; }
 .recipe-form .src-search { width: 100%; }
+
+/* ---------- help / quick start page ---------- */
+.help-page { max-width: 640px; margin: 0 auto; }
+.help-section { margin-bottom: 28px; }
+.help-section h2 { font-size: 1rem; margin: 0 0 10px; }
+.help-section h3 { font-size: 0.85rem; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.help-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.help-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.help-alt { margin: 6px 0 0; }
+.help-transcript p { font-size: 0.92rem; line-height: 1.55; margin: 0 0 12px; max-width: 65ch; }
+.help-transcript a { color: var(--accent); }
+.help-steps { padding-left: 1.2em; margin: 0; }
+.help-steps li { font-size: 0.9rem; line-height: 1.5; margin-bottom: 10px; max-width: 65ch; }
+.help-steps a { color: var(--accent); }

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+// See index.html for why this runs inline, before the stylesheet.
+(function () {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Quick start</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Quick start</h1>
+    <a href="index.html">&larr; Back to inventory</a>
+  </header>
+
+  <!-- No login needed: this page is the same for everyone, so it can also be
+       linked from the sign-up page later. Source of the text:
+       docs/teaching/quick-start.md - keep the two in step. -->
+  <main id="app" class="help-page">
+    <section class="help-section">
+      <h2>Why I made this</h2>
+      <div class="help-video">
+        <iframe src="https://www.youtube-nocookie.com/embed/d_1NVwvElBI"
+                title="Why I made BackOfFridge" loading="lazy"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                allowfullscreen></iframe>
+      </div>
+      <p class="settings-desc help-alt"><a href="https://youtu.be/d_1NVwvElBI" target="_blank" rel="noopener">Open the video on YouTube</a> if it doesn't play here.</p>
+
+      <h3>Transcript</h3>
+      <div class="help-transcript">
+        <p>This app started with a package of fruit. I was going through the fridge and found some we had never even opened, a week or two past its date. My wife said, "I forgot we even had that," and honestly, I do the same thing. I forget what's in there.</p>
+        <p>It gets worse when you're not the one doing the shopping. If you don't know what was bought, you can't know what's in the house. And with kids at home, they might want something and not realize we already have it. We could tell them, but they should be able to look it up, the way you check your calendar for a meeting you scheduled a long time ago.</p>
+        <p>An <a href="index.html">inventory</a> is really just writing down what you have and how much of it. With food there's also an expiration date, and in a household like mine there are several <a href="locations.html">locations</a> to keep things. So what I wanted was simple: I bought this today, I put it in this place, and it's good until a certain date in the future.</p>
+        <p>As you shop, you record what you bought and where it lives, so everyone in the house can see what's there before it goes to waste.</p>
+      </div>
+    </section>
+
+    <section class="help-section">
+      <h2>Set it up in five steps</h2>
+      <ol class="help-steps">
+        <li><b>Add your locations.</b> Locations are the places you keep food: fridge, freezer, pantry. Open <a href="locations.html">Locations</a> to add them.</li>
+        <li><b>Add what you have.</b> On the <a href="index.html">main page</a>, tap <b>+</b> (or use Quick add) and log an item with a name, a location, a quantity and, for perishables, an expiration date.</li>
+        <li><b>Look at the list.</b> Items are grouped by location, and ones expiring soon are marked.</li>
+        <li><b>Use things up.</b> Open an item's &#8943; menu and choose Consumed or Throw out.</li>
+        <li><b>Come back when you shop.</b> Buy again, in the same &#8943; menu, saves retyping.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
