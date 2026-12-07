@@ -5,10 +5,8 @@ using it. Everything else lives in the topic pages, linked as you go.
 
 ## Why I made this
 
-<!-- VIDEO: record once, save as media/quick-start/why-i-made-this.mp4 -->
-[Watch: why I made this (about 2 minutes)](media/quick-start/why-i-made-this.mp4)
-
-*Video not recorded yet.*
+<!-- VIDEO: unlisted on YouTube. If it moves into the repo, use media/quick-start/why-i-made-this.mp4 -->
+[Watch: why I made this](https://youtu.be/d_1NVwvElBI)
 
 ### Transcript
 
@@ -38,7 +36,7 @@ place, and it's good until a certain date in the future.
 As you shop, you record what you bought and where it lives, so everyone in the
 house can see what's there before it goes to waste.
 
-*Draft. The video is not recorded yet.*
+*Draft. Re-check against the recording.*
 
 ## Set it up in five steps
 
