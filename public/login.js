@@ -77,6 +77,8 @@
     e.preventDefault();
     document.getElementById('loginPane').classList.add('hidden');
     document.getElementById('signupPane').classList.remove('hidden');
+    var intro = document.getElementById('introVideo');
+    if (!intro.getAttribute('src')) intro.setAttribute('src', intro.getAttribute('data-src'));
     clearError();
   });
 

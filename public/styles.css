@@ -1339,3 +1339,5 @@ a.trip-row { text-decoration: none; }
 .help-steps { padding-left: 1.2em; margin: 0; }
 .help-steps li { font-size: 0.9rem; line-height: 1.5; margin-bottom: 10px; max-width: 65ch; }
 .help-steps a { color: var(--accent); }
+.intro-lead { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); }
+.intro-video { margin-bottom: 14px; }

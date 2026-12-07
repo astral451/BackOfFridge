@@ -26,10 +26,19 @@
       <input type="text" id="login-username" placeholder="username" autocomplete="username">
       <input type="password" id="login-password" placeholder="password" autocomplete="current-password">
       <button id="loginBtn">Log in</button>
-      <p><a href="#" id="showSignup">Need an account? Sign up</a></p>
+      <p><a href="#" id="showSignup">New here? Watch the intro and sign up</a></p>
     </div>
 
     <div id="signupPane" class="hidden">
+      <!-- The intro video, for someone about to join. Loaded only when this
+           pane is first shown (login.js), so returning users never fetch it. -->
+      <p class="intro-lead">Why this exists, in a couple of minutes:</p>
+      <div class="help-video intro-video">
+        <iframe id="introVideo" data-src="https://www.youtube-nocookie.com/embed/d_1NVwvElBI"
+                title="Why I made BackOfFridge"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                allowfullscreen></iframe>
+      </div>
       <p>Create an account</p>
       <input type="text" id="signup-username" placeholder="choose a username" autocomplete="username">
       <input type="password" id="signup-password" placeholder="choose a password (6+ characters)" autocomplete="new-password">
