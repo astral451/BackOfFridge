@@ -62,10 +62,12 @@ function getItem(householdId, id) {
 function insertItem(householdId, fields) {
   const result = db.prepare(`
     INSERT INTO items (household_id, name, category, location, tag, quantity, purchased_quantity, unit,
-      purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold, barcode)
+      purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold, barcode,
+      equiv_qty, equiv_unit)
     VALUES (@household_id, @name, @category, @location, @tag, @quantity, @quantity, @unit,
-      @purchase_date, @expiration_date, @notes, @tracking_mode, @fill_percent, @low_stock_threshold, @barcode)
-  `).run({ barcode: null, ...fields, household_id: requireHousehold(householdId) });
+      @purchase_date, @expiration_date, @notes, @tracking_mode, @fill_percent, @low_stock_threshold, @barcode,
+      @equiv_qty, @equiv_unit)
+  `).run({ barcode: null, equiv_qty: null, equiv_unit: null, ...fields, household_id: requireHousehold(householdId) });
   return getItem(householdId, result.lastInsertRowid);
 }
 
@@ -76,9 +78,10 @@ function updateItem(householdId, item) {
     UPDATE items SET name=@name, category=@category, location=@location, tag=@tag, quantity=@quantity,
       unit=@unit, purchase_date=@purchase_date, expiration_date=@expiration_date,
       status=@status, notes=@notes, tracking_mode=@tracking_mode, fill_percent=@fill_percent,
-      low_stock_threshold=@low_stock_threshold, barcode=@barcode, updated_at=datetime('now')
+      low_stock_threshold=@low_stock_threshold, barcode=@barcode, equiv_qty=@equiv_qty, equiv_unit=@equiv_unit,
+      updated_at=datetime('now')
     WHERE id=@id AND household_id=@household_id
-  `).run({ barcode: null, ...item, household_id: requireHousehold(householdId) });
+  `).run({ barcode: null, equiv_qty: null, equiv_unit: null, ...item, household_id: requireHousehold(householdId) });
   return getItem(householdId, item.id);
 }
 
@@ -196,13 +199,14 @@ function cacheProductLookup(householdId, barcode, { name, brand, package: pkg, i
 function rememberProduct(householdId, item) {
   db.prepare(`
     INSERT INTO products (household_id, barcode, name, category, location, tag, unit,
-      purchase_quantity, tracking_mode, source)
+      purchase_quantity, tracking_mode, equiv_qty, equiv_unit, source)
     VALUES (@household_id, @barcode, @name, @category, @location, @tag, @unit,
-      @purchase_quantity, @tracking_mode, 'local')
+      @purchase_quantity, @tracking_mode, @equiv_qty, @equiv_unit, 'local')
     ON CONFLICT (household_id, barcode) DO UPDATE SET
       name = excluded.name, category = excluded.category, location = excluded.location,
       tag = excluded.tag, unit = excluded.unit, purchase_quantity = excluded.purchase_quantity,
-      tracking_mode = excluded.tracking_mode, source = 'local', updated_at = datetime('now')
+      tracking_mode = excluded.tracking_mode, equiv_qty = excluded.equiv_qty, equiv_unit = excluded.equiv_unit,
+      source = 'local', updated_at = datetime('now')
   `).run({
     household_id: requireHousehold(householdId),
     barcode: item.barcode,
@@ -213,6 +217,8 @@ function rememberProduct(householdId, item) {
     unit: item.unit,
     purchase_quantity: item.purchased_quantity != null ? item.purchased_quantity : item.quantity,
     tracking_mode: item.tracking_mode,
+    equiv_qty: item.equiv_qty != null ? item.equiv_qty : null,
+    equiv_unit: item.equiv_unit != null ? item.equiv_unit : null,
   });
   return getProduct(householdId, item.barcode);
 }
@@ -252,6 +258,75 @@ function linkBarcodeToName(householdId, barcode, name, username) {
     rememberProduct(hid, { ...items[0], barcode });
   })();
   return { linked: items.length, product: getProduct(hid, barcode) };
+}
+
+// One row per product this household has bought (barcode, else the name
+// ignoring case), for suggestions while typing a name: the latest name
+// and unit it was bought under, its barcode, how much is in stock now,
+// and how many times it's been bought. Most bought first.
+function productNames(householdId) {
+  const rows = db.prepare(`
+    SELECT name, barcode, unit, status, quantity FROM items
+    WHERE household_id = ? AND TRIM(name) != ''
+    ORDER BY created_at, id
+  `).all(requireHousehold(householdId));
+  const byKey = new Map();
+  for (const r of rows) {
+    const key = r.barcode || 'name:' + r.name.trim().toLowerCase();
+    const p = byKey.get(key) || { name: r.name, barcode: r.barcode || null, unit: r.unit || '', in_stock: 0, bought: 0 };
+    p.name = r.name.trim();
+    if (r.unit) p.unit = r.unit;
+    p.bought += 1;
+    if (r.status === 'active' && r.quantity > 0) p.in_stock += r.quantity;
+    byKey.set(key, p);
+  }
+  return [...byKey.values()].sort((a, b) => b.bought - a.bought || a.name.localeCompare(b.name));
+}
+
+// Every name this household has used for an item (any status, ignoring
+// case), for "Same as your ...?" after a trip.
+function allNames(householdId) {
+  return db.prepare(`
+    SELECT MAX(name) AS name, COUNT(*) AS count, MIN(created_at) AS first_at
+    FROM items WHERE household_id = ? AND TRIM(name) != ''
+    GROUP BY LOWER(TRIM(name))
+  `).all(requireHousehold(householdId));
+}
+
+// "Same as your 2% milk": the item (and any other bought under the same
+// barcode with its old name) takes the household's name, and the barcode
+// is taught that name, so the next scan fills it in. Items already under
+// that name without a barcode get the barcode too, so it's one product.
+// Returns { renamed, linked }.
+function renameToExisting(householdId, item, name, username) {
+  const hid = requireHousehold(householdId);
+  return db.transaction(() => {
+    const targets = item.barcode
+      ? db.prepare(`
+          SELECT * FROM items WHERE household_id = ?
+            AND (id = ? OR (barcode = ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))))
+        `).all(hid, item.id, item.barcode, item.name)
+      : [item];
+    const rename = db.prepare("UPDATE items SET name = ?, updated_at = datetime('now') WHERE id = ? AND household_id = ?");
+    for (const t of targets) {
+      rename.run(name, t.id, hid);
+      recordEvent(hid, t.id, name, 'edited', { name, was: t.name }, username);
+    }
+    let linked = 0;
+    if (item.barcode) {
+      const same = db.prepare(`
+        SELECT * FROM items WHERE household_id = ? AND barcode IS NULL AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+      `).all(hid, name);
+      const setBarcode = db.prepare('UPDATE items SET barcode = ? WHERE id = ? AND household_id = ?');
+      for (const t of same) {
+        setBarcode.run(item.barcode, t.id, hid);
+        recordEvent(hid, t.id, t.name, 'edited', { barcode: item.barcode }, username);
+      }
+      linked = same.length;
+      rememberProduct(hid, { ...getItem(hid, item.id) });
+    }
+    return { renamed: targets.length, linked };
+  })();
 }
 
 // --- Locations and tags --------------------------------------------------
@@ -314,6 +389,9 @@ function deleteName(householdId, kind, name) {
 }
 
 module.exports = {
+  productNames,
+  allNames,
+  renameToExisting,
   requireHousehold,
   listItems,
   getItem,

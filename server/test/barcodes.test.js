@@ -181,9 +181,22 @@ test('buying with a barcode teaches it: the next lookup brings back this househo
     { ...res.body.product, image_url: undefined },
     {
       source: 'local', name: 'Coke', brand: 'COCA-COLA SERVICES SA/NV', package: '330 ml', image_url: undefined,
-      category: 'nonperishable', location: 'Pantry', tag: 'Drinks', unit: 'cans', purchase_quantity: 12, tracking_mode: 'count',
+      category: 'nonperishable', location: 'Pantry', tag: 'Drinks', unit: 'cans', purchase_quantity: 12, tracking_mode: 'count', equiv_qty: null, equiv_unit: null,
     }
   );
+});
+
+test('a barcode brings back the per-package equivalency set on an earlier purchase', async () => {
+  const bought = await call('POST', '/api/items', { name: 'Shredded cheese', unit: '12 oz', barcode: '0041420000011', equiv_qty: 2, equiv_unit: 'cup' });
+  assert.strictEqual(bought.status, 201, JSON.stringify(bought.body));
+  const first = (await call('GET', '/api/products/0041420000011')).body.product;
+  assert.deepStrictEqual([first.equiv_qty, first.equiv_unit], [2, 'cup']);
+  // Set later, from the edit form: the barcode learns it too.
+  const plain = await call('POST', '/api/items', { name: 'Rice', unit: '2 lb', barcode: '0041420000028' });
+  assert.deepStrictEqual((await call('GET', '/api/products/0041420000028')).body.product.equiv_qty, null);
+  await call('PATCH', `/api/items/${plain.body.id}`, { equiv_qty: 4, equiv_unit: 'cup' });
+  const later = (await call('GET', '/api/products/0041420000028')).body.product;
+  assert.deepStrictEqual([later.equiv_qty, later.equiv_unit], [4, 'cup']);
 });
 
 test('a typed UPC-A finds the same product as the scanned EAN-13 form', async () => {
@@ -344,4 +357,23 @@ test('a lookup answered by Open Food Facts carries the parsed unit and count', a
   const melon = (await call('GET', '/api/products/0012000999917', undefined, { 'x-test-household': '1' })).body.product;
   assert.strictEqual(melon.source, 'local', 'linked earlier: the household\'s own unit wins');
   assert.deepStrictEqual([melon.unit, melon.purchase_quantity], ['cans', 12]);
+});
+
+test('product names for suggestions: one per product, latest name, stock, most bought first', async () => {
+  const H = { 'x-test-household': '2' };
+  const add = (body) => call('POST', '/api/items', body, H);
+  await add({ name: 'oat milk', quantity: 1, unit: 'carton' });
+  await add({ name: 'Oat Milk ', quantity: 2, unit: 'carton' });          // same product by name
+  const used = (await add({ name: 'Coke', quantity: 12, barcode: '5449000000996' })).body;
+  await call('POST', `/api/items/${used.id}/consume`, { quantity: 12 }, H);
+  await add({ name: 'Coca-Cola 12 pack', quantity: 12, barcode: '5449000000996' }); // same barcode, new name
+  await add({ name: 'Coca-Cola 12 pack', quantity: 12, barcode: '5449000000996' });
+  const mine = ['Coca-Cola 12 pack', 'Oat Milk'];
+  const names = (await call('GET', '/api/product-names', undefined, H)).body.filter((n) => mine.includes(n.name));
+  assert.deepStrictEqual(names.map((n) => [n.name, n.barcode, n.in_stock, n.bought]), [
+    ['Coca-Cola 12 pack', '5449000000996', 24, 3],
+    ['Oat Milk', null, 3, 2],
+  ]);
+  // Household 1's things aren't here.
+  assert.ok(!(await call('GET', '/api/product-names', undefined, { 'x-test-household': '1' })).body.some((n) => n.name === 'Oat Milk'));
 });

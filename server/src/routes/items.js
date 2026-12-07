@@ -1,8 +1,11 @@
 const express = require('express');
 const store = require('../store');
+const trips = require('../trips');
 const { requirePermission } = require('../permissions');
 const { log } = require('../logger');
 const { interpret } = require('../barcode');
+
+const units = require('../units');
 
 const router = express.Router();
 
@@ -52,6 +55,18 @@ router.get('/:id/history', (req, res) => {
   res.json(rows.map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })));
 });
 
+// Equivalency per package ("2 cup" for a 12 oz bag): both parts or neither.
+// Returns { qty, unit } (nulls when cleared) or { error }.
+function readEquiv(qty, unit) {
+  const blank = (v) => v === null || v === undefined || v === '';
+  if (blank(qty) && blank(unit)) return { qty: null, unit: null };
+  const n = Number(qty);
+  const u = units.normalizeUnit(unit);
+  if (!(n > 0)) return { error: 'equivalent amount must be more than 0' };
+  if (!units.UNITS[u]) return { error: 'equivalent unit must be a measure like cup, tbsp, oz, g or ml' };
+  return { qty: n, unit: u };
+}
+
 // POST /api/items - log a purchase
 // Free-text fields get leading/trailing whitespace stripped before they're
 // stored - an accidental space before or after a name (easy to do on a
@@ -90,6 +105,8 @@ router.post('/', requirePermission('items:write'), (req, res) => {
     fill_percent = null,
     low_stock_threshold = null,
     barcode: rawBarcode = null,
+    equiv_qty = null,
+    equiv_unit = null,
   } = trimTextFields({ ...req.body });
 
   if (!name || typeof name !== 'string') {
@@ -107,10 +124,13 @@ router.post('/', requirePermission('items:write'), (req, res) => {
 
   const parsedBarcode = readBarcode(rawBarcode);
   if (parsedBarcode.error) return res.status(400).json({ error: parsedBarcode.error });
+  const equiv = readEquiv(equiv_qty, equiv_unit);
+  if (equiv.error) return res.status(400).json({ error: equiv.error });
 
   const row = store.insertItem(req.householdId, {
     name, category, location, tag, quantity, unit, purchase_date, expiration_date, notes, tracking_mode, fill_percent, low_stock_threshold,
     barcode: parsedBarcode.value,
+    equiv_qty: equiv.qty, equiv_unit: equiv.unit,
   });
   store.ensureName(req.householdId, 'locations', location);
   store.ensureName(req.householdId, 'tags', tag);
@@ -121,7 +141,25 @@ router.post('/', requirePermission('items:write'), (req, res) => {
   if (row.barcode) purchaseDetail.barcode = row.barcode;
   store.recordEvent(req.householdId, row.id, row.name, 'purchased', purchaseDetail, req.username);
   log(`PURCHASED "${row.name}" x${row.quantity}${row.unit ? ' ' + row.unit : ''} -> ${row.location || 'unspecified location'} by ${req.username}`);
-  res.status(201).json(serialize(row));
+  // The entry card sends trip: true, so the item joins the household's
+  // current shopping trip (started here if there isn't one).
+  const body = serialize(row);
+  if (req.body.trip === true) body.trip = trips.recordBought(req.householdId, row, req.username);
+  res.status(201).json(body);
+});
+
+// POST /api/items/:id/same-as - body { name }: "Same as your 2% milk?
+// Yes". The item takes a name the household already uses; see
+// store.renameToExisting.
+router.post('/:id/same-as', requirePermission('items:write'), (req, res) => {
+  const existing = store.getItem(req.householdId, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'not found' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const known = store.allNames(req.householdId).find((n) => n.name.trim().toLowerCase() === name.toLowerCase());
+  if (!name || !known) return res.status(400).json({ error: 'name must be one this household already uses' });
+  const result = store.renameToExisting(req.householdId, existing, known.name, req.username);
+  log(`RENAMED "${existing.name}" -> "${known.name}" (${result.renamed} item(s), ${result.linked} linked) by ${req.username}`);
+  res.json({ ...result, item: serialize(store.getItem(req.householdId, existing.id)) });
 });
 
 router.patch('/:id', requirePermission('items:write'), (req, res) => {
@@ -131,6 +169,7 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
   const fields = [
     'name', 'category', 'location', 'tag', 'quantity', 'unit', 'purchase_date', 'expiration_date',
     'status', 'notes', 'tracking_mode', 'fill_percent', 'low_stock_threshold', 'barcode',
+    'equiv_qty', 'equiv_unit',
   ];
   const updates = {};
   for (const f of fields) {
@@ -161,11 +200,25 @@ router.patch('/:id', requirePermission('items:write'), (req, res) => {
     updates.barcode = parsed.value;
   }
 
+  if (updates.equiv_qty !== undefined || updates.equiv_unit !== undefined) {
+    // Setting one part alone keeps the other; clearing is both blank.
+    const e = readEquiv(
+      updates.equiv_qty !== undefined ? updates.equiv_qty : existing.equiv_qty,
+      updates.equiv_unit !== undefined ? updates.equiv_unit : existing.equiv_unit,
+    );
+    if (e.error) return res.status(400).json({ error: e.error });
+    updates.equiv_qty = e.qty;
+    updates.equiv_unit = e.unit;
+  }
+
   const row = store.updateItem(req.householdId, { ...existing, ...updates });
   if (updates.location) store.ensureName(req.householdId, 'locations', updates.location);
   if (updates.tag) store.ensureName(req.householdId, 'tags', updates.tag);
   // Adding a barcode to an existing item teaches it too.
-  if (updates.barcode) store.rememberProduct(req.householdId, row);
+  // Changing the equivalency of an item with a barcode teaches that too.
+  if (updates.barcode || (row.barcode && (updates.equiv_qty !== undefined || updates.equiv_unit !== undefined))) {
+    store.rememberProduct(req.householdId, row);
+  }
 
   const changedFields = Object.keys(updates);
   const onlyFillPercentChanged = changedFields.length === 1 && updates.fill_percent !== undefined;
@@ -280,3 +333,5 @@ router.delete('/:id', requirePermission('items:write'), (req, res) => {
 });
 
 module.exports = router;
+// The low_stock flag, for the shopping list's suggestions.
+module.exports.serialize = serialize;

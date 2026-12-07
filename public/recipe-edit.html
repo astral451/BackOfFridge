@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Recipe</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1 id="pageTitle">New recipe</h1>
+    <a id="backLink" href="recipes.html">&larr; Recipes</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+  <main class="recipe-page">
+    <form id="recipeForm" class="recipe-form">
+      <label>Title <input id="rTitle" type="text" required autocomplete="off" placeholder="Cabbage and polska sausage"></label>
+      <div class="recipe-two">
+        <label>Serves <input id="rServings" type="text" inputmode="decimal" autocomplete="off" placeholder="4"></label>
+        <label>Source <input id="rSource" type="text" autocomplete="off" placeholder="Mom, a website..."></label>
+      </div>
+
+      <h3>Ingredients</h3>
+      <p class="section-hint">Pick an amount and a unit. "+ range" is for "4 to 6". Leave the amount empty for "to taste". "Other…" lets you type one that isn't listed.</p>
+      <div id="ingRows"></div>
+      <button type="button" id="addIng" class="small">+ Add ingredient</button>
+
+      <h3>Steps</h3>
+      <textarea id="rSteps" rows="8" placeholder="One step per line"></textarea>
+      <h3>Notes</h3>
+      <textarea id="rNotes" rows="3" placeholder="Anything worth remembering"></textarea>
+
+      <p id="formErr" class="form-err" role="alert" hidden></p>
+      <div class="recipe-actions">
+        <button type="submit" class="recipe-primary">Save recipe</button>
+        <button type="button" id="deleteBtn" class="small danger" hidden>Delete</button>
+      </div>
+    </form>
+  </main>
+  <script src="connection.js"></script>
+  <script src="rcommon.js"></script>
+  <script src="recipe-edit.js"></script>
+</body>
+</html>

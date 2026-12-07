@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+// See index.html for why this runs inline, before the stylesheet.
+(function () {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Shopping list</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="with-page-foot">
+  <header>
+    <h1>Shopping list</h1>
+    <a href="lists.html">&larr; Lists</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+
+  <main id="app" class="list-page">
+    <form id="addForm" class="list-add">
+      <input type="text" id="addName" placeholder="Add something…" autocomplete="off" aria-label="Item to add">
+      <input type="text" id="addQty" placeholder="Qty" inputmode="decimal" autocomplete="off" aria-label="Quantity (optional)">
+      <button type="button" id="scanAddBtn" class="scan-add-btn" aria-label="Scan a barcode to add it" title="Scan a barcode to add it"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"><path stroke-width="2" stroke-linejoin="round" d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path stroke-width="2" d="M7 8v8M12 8v8M16.5 8v8"/><path stroke-width="1" d="M9.5 8v8M14 8v8M18.5 8v8"/></svg></button>
+      <button type="submit">Add</button>
+      <!-- Opens the phone's own camera; the photo is read on the server. -->
+      <input type="file" id="listScanFile" accept="image/*" capture="environment" class="offscreen" tabindex="-1" aria-hidden="true">
+    </form>
+    <p id="listMsg" class="list-msg" role="status" hidden></p>
+
+    <section class="card-section" aria-labelledby="onListHeading">
+      <div class="section-head">
+        <h3 id="onListHeading">On the list</h3>
+        <span id="onListCount" class="section-hint"></span>
+      </div>
+      <p id="listEmpty" class="trip-empty">Nothing yet. Add things above, or from the suggestions below.</p>
+      <ul id="listRows" class="plain-rows"></ul>
+    </section>
+
+    <section class="card-section" aria-labelledby="suggestHeading">
+      <div class="section-head">
+        <h3 id="suggestHeading">Things you might want</h3>
+      </div>
+      <p id="suggestEmpty" class="trip-empty" hidden>Nothing to suggest right now.</p>
+      <div id="suggestGroups"></div>
+    </section>
+  </main>
+
+  <div class="page-foot">
+    <button type="button" id="startBtn" class="save-next-btn" disabled>Start shopping</button>
+  </div>
+
+  <script src="connection.js"></script>
+  <script src="suggest.js"></script>
+  <script src="list.js"></script>
+</body>
+</html>

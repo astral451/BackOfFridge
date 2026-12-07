@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Recipes</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Recipes</h1>
+    <a href="index.html">&larr; Inventory</a>
+    <span id="whoami" class="stats"></span>
+    <button id="logoutBtn" class="small">Log out</button>
+  </header>
+  <main class="recipe-page">
+    <div class="section-head">
+      <h3>Your recipes</h3>
+      <a class="recipe-btn" href="recipe-edit.html">+ New recipe</a>
+    </div>
+    <p id="recipesEmpty" class="trip-empty" hidden>No recipes yet. Add one with the button above.</p>
+    <ul id="recipeList" class="plain-rows"></ul>
+
+  </main>
+  <script src="connection.js"></script>
+  <script src="rcommon.js"></script>
+  <script src="recipes.js"></script>
+</body>
+</html>
