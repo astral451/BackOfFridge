@@ -150,10 +150,11 @@
   var app = $('app');
   app.innerHTML =
     '<p class="tut-lede">' + esc(T.intro) + '</p>' +
-    '<div class="tut-stage"><div class="tut-phone"><div class="tut-screen" id="screen"><div class="tut-content" id="content"></div><div class="tut-ring" id="ring"></div><div class="tut-tap" id="tap"></div></div></div>' +
+    '<div class="tut-stage">' +
     '<div class="tut-now" aria-live="polite"><div class="tut-stepno" id="stepno"></div><b id="stepTitle"></b><span id="stepBody"></span></div>' +
     '<div class="tut-controls"><button type="button" id="prev">&larr; Back</button><button type="button" class="tut-play" id="play">Pause</button><button type="button" id="next">Next &rarr;</button></div>' +
-    '<div class="tut-dots" id="dots"></div></div>' +
+    '<div class="tut-dots" id="dots"></div>' +
+    '<div class="tut-phone"><div class="tut-screen" id="screen"><div class="tut-content" id="content"></div><div class="tut-ring" id="ring"></div><div class="tut-tap" id="tap"></div></div></div></div>' +
     '<h2 class="tut-h2">Step by step</h2><ol class="tut-steps" id="steps"></ol>' +
     '<p class="tut-note">The pictures are drawn to match the app, with made-up items.</p>' +
     '<div class="tut-nav" id="tutNav"></div>';
