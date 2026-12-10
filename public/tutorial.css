@@ -133,3 +133,8 @@
 .t-save { flex: 1; text-align: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 11px; border-radius: 10px; font-size: 13px; }
 .t-save.alt { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 @media (prefers-reduced-motion: reduce) { .tut-ring.on, .t-caret::after { animation: none; } .tut-ring { transition: none; } .tut-content.swap { animation: none; } }
+.t-badge.low { background: var(--danger-bg); color: var(--danger-text); }
+.t-track { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.t-track div { height: 100%; background: var(--accent); border-radius: 999px; }
+.t-qedit { width: 100%; border: 2px solid var(--accent); border-radius: 6px; background: var(--bg); padding: 2px 4px; font: 500 11px "JetBrains Mono", monospace; text-align: center; white-space: nowrap; }
+.t-qedit small { color: var(--muted); font-size: 10px; margin-left: 2px; }

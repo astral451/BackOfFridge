@@ -9,21 +9,33 @@
   // ----- list screen -----
   function row(r) {
     return '<div class="t-row ' + (r.cls || '') + '"' + at(r.t) + '>' +
-      '<div class="t-rm"><div class="t-rn">' + r.name + (r.badge ? ' <span class="t-badge">' + r.badge + '</span>' : '') + '</div>' +
-      '<div class="t-rmeta"' + at(r.mt) + '>' + r.meta + '</div></div>' +
-      '<div class="t-sw"><div class="t-st"' + at(r.st) + '><i>&minus;</i><i>+</i></div><em>' + r.qty + '</em></div>' +
+      '<div class="t-rm"><div class="t-rn">' + r.name + (r.badge ? ' <span class="t-badge' + (r.low ? ' low' : '') + '">' + r.badge + '</span>' : '') + '</div>' +
+      (r.meta ? '<div class="t-rmeta"' + at(r.mt) + '>' + r.meta + '</div>' : '') + '</div>' +
+      '<div class="t-sw"><div class="t-st"' + at(r.st) + '><i' + at(r.minus) + '>&minus;</i><i>+</i></div>' +
+      (r.edit ? '<div class="t-qedit"' + at('qedit') + '>' + r.edit + '<span class="t-caret"></span><small>%</small></div>' : '<em' + at(r.qt) + '>' + r.qty + '</em>') +
+      (r.fill != null ? '<div class="t-track"' + at('track') + '><div style="width:' + r.fill + '%"></div></div>' : '') + '</div>' +
       '<div class="t-ovf"' + at(r.ot) + '>&#8943;</div>' + (r.menu || '') + '</div>';
   }
   var MILK = function (o) { o = o || {}; return { name: 'Whole milk', meta: 'in 2 days', qty: o.qty || '2 gal', cls: 'soon', badge: 'Soon', t: 'milk', mt: 'milkmeta', ot: 'more', st: 'milkqty', menu: o.menu }; };
   var EGGS = { name: 'Eggs', meta: 'in 19 days', qty: '12 ct', t: 'eggs' };
   var CHEDDAR = { name: 'Cheddar block', meta: 'in 34 days', qty: '1 lb' };
   var YOGURT = { name: 'Greek yogurt', meta: '3 days ago', qty: '4 ct', cls: 'exp', t: 'yogrow' };
+  var WATER = function (o) { o = o || {}; return { name: 'Bottled water', qty: o.n + ' bottles', t: 'water', st: 'waterst', minus: 'minus', qt: 'waterqty', ot: 'more', menu: o.menu, edit: o.edit }; };
+  var BEANS = { name: 'Canned beans', qty: '6 cans' };
+  var PASTA = { name: 'Pasta', qty: '3 boxes' };
+  // Orange juice, tracked by count ("1 jug") until pct is given.
+  var OJ = function (o) {
+    o = o || {};
+    var r = { name: 'Orange juice', meta: 'in 6 days', qty: o.pct != null ? o.pct + '%' : '1 jug', fill: o.pct, t: 'oj', st: 'ojst', minus: 'minus', qt: 'ojqty', ot: 'more', menu: o.menu, edit: o.edit };
+    if (o.pct != null && o.pct < 25) { r.badge = 'Low'; r.low = 1; }
+    return r;
+  };
   function menu(withUndo, hot) {
     var items = ['Throw out', 'Consumed'];
     if (withUndo) items.push('Undo');
     items = items.concat(['Edit', 'Track by fill level', 'Buy again', 'Delete']);
     return '<div class="t-menu"' + at('menu') + '>' + items.map(function (n) {
-      var key = { 'Consumed': 'consumed', 'Undo': 'undo', 'Buy again': 'buyagain' }[n];
+      var key = { 'Consumed': 'consumed', 'Undo': 'undo', 'Buy again': 'buyagain', 'Track by fill level': 'track' }[n];
       return '<div' + at(key) + (hot === n ? ' class="hot"' : '') + '>' + n + '</div>';
     }).join('') + '</div>';
   }
@@ -40,12 +52,13 @@
     return '<div class="t-h"><b>BackOfFridge</b><small>' + (o.stats || '9 active · 1 expiring soon · 1 expired') + '</small><div class="t-nav">' + nav + '</div></div>' +
       '<div class="t-chips">' + chips + '</div>' +
       '<div class="t-search' + (o.search ? ' val' : '') + '"' + at('search') + '>' + (o.search ? o.search + '<span class="t-caret"></span>' : 'Search...') + '</div>' +
-      '<div class="t-grp"' + at('grp') + '><span>Fridge</span><span>&#9662;</span></div>' +
+      '<div class="t-grp"' + at('grp') + '><span>' + (o.group || 'Fridge') + '</span><span>&#9662;</span></div>' +
       '<div class="t-rows">' + (o.rows || []).map(row).join('') + '</div>' +
       '<div class="t-bar"><div class="t-qa">Quick add… milk, 1 gallon, fridge, dairy</div><div class="t-sq sec">' + CAM + '</div><div class="t-sq"' + at('plus') + '>+</div></div>';
   }
-  function dialog(val) {
-    return list({ rows: [MILK(), EGGS, CHEDDAR] }) + '<div class="t-dim"></div><div class="t-dlg"><p>How many "Whole milk" to mark as consumed? (2 on hand)</p>' +
+  // A native-style question box over a list. rows: the list behind it.
+  function dialog(rows, text, val, group) {
+    return list({ rows: rows, group: group }) + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
       '<div class="t-in t-caret"' + at('dlgin') + '>' + val + '</div><div class="t-acts"><span>Cancel</span><span class="ok">OK</span></div></div>';
   }
 
@@ -110,16 +123,30 @@
         { t: 'milk', title: 'Just the urgent ones', body: 'Only items due within 3 days remain. Tap Active to see everything again.', html: function () { return list({ chip: 'Expiring soon', rows: [MILK()] }); } },
         { t: 'search', title: 'Search by name', body: 'Type in Search to find an item. Filters below it narrows by location or tag.', html: function () { return list({ search: 'egg', rows: [EGGS] }); } }
       ] },
-    { id: 'use-up', title: 'Use things up', blurb: 'Mark food consumed or thrown out, and undo mistakes.',
-      intro: 'When you use something, tell the app so the list stays true. Consumed and thrown out are kept separate, so you can see what was wasted.',
+    { id: 'use-up', title: 'Use things up', blurb: 'Take bottles, cans and boxes off the count as you use them.',
+      intro: 'When you use something, tell the app so the list stays true. This example is a pantry stocked with 40 bottles of water.',
       steps: [
-        { t: 'more', title: 'Every item has a ⋯ button', body: 'The + and − buttons change the count by one. Everything else starts with the ⋯ button on the row.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR] }); } },
-        { t: 'menu', title: 'Everything else is in here', body: 'Throw out, Consumed, Edit, Track by fill level, Buy again and Delete. Undo appears after you change something.', html: function () { return list({ rows: [MILK({ menu: menu(false) }), EGGS, CHEDDAR] }); } },
-        { t: 'consumed', tap: 1, title: 'Choose Consumed', body: 'Use this when you ate or used it. Throw out is the same idea for food that went bad.', html: function () { return list({ rows: [MILK({ menu: menu(false, 'Consumed') }), EGGS, CHEDDAR] }); } },
-        { t: 'dlgin', title: 'Say how many', body: 'Two gallons are on hand. Enter 1 to mark just one as used. Leave the number to use them all.', html: function () { return dialog('1'); } },
-        { t: 'milkqty', title: 'The count drops', body: 'One gallon is left. When the last one is marked consumed, the item leaves the Active list.', html: function () { return list({ rows: [MILK({ qty: '1 gal' }), EGGS, CHEDDAR] }); } },
-        { t: 'undo', tap: 1, title: 'Made a mistake? Undo', body: 'Open ⋯ again and choose Undo. It reverses your most recent change to that item, one step back.', html: function () { return list({ rows: [MILK({ qty: '1 gal', menu: menu(true, 'Undo') }), EGGS, CHEDDAR] }); } },
-        { t: 'milkqty', title: 'Back where it was', body: 'Two gallons again, and the change is recorded in the item history.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR] }); } }
+        { t: 'minus', tap: 1, title: 'Used one? Tap −', body: 'Each tap on − marks one as used. Tap it for a single bottle.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 40 }), BEANS, PASTA] }); } },
+        { t: 'waterqty', title: 'The count drops by one', body: '40 bottles becomes 39. Tapping − is quick for one or two, but slow for a case.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } },
+        { t: 'more', title: 'Used a lot? Use the ⋯ button', body: 'Every item has a ⋯ button. It holds everything beyond the + and −: for many at once, start here.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } },
+        { t: 'consumed', tap: 1, title: 'Choose Consumed', body: 'Use it when you ate or used the food. Throw out is for food that went bad, so your history shows what was wasted.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39, menu: menu(false, 'Consumed') }), BEANS, PASTA] }); } },
+        { t: 'dlgin', title: 'Say how many', body: 'A box asks how many. Type 12 to take a case off the count. Leave the number to use them all.', html: function () { return dialog([WATER({ n: 39 }), BEANS, PASTA], 'How many "Bottled water" to mark as consumed? (39 on hand)', '12', 'Pantry'); } },
+        { t: 'waterqty', title: 'The count matches', body: '39 bottles minus 12 leaves 27. When the last one is marked consumed, the item leaves the Active list.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27 }), BEANS, PASTA] }); } },
+        { t: 'undo', tap: 1, title: 'Made a mistake? Undo', body: 'Open ⋯ again and choose Undo. It reverses your most recent change to that item, one step back.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27, menu: menu(true, 'Undo') }), BEANS, PASTA] }); } },
+        { t: 'waterqty', title: 'Back where it was', body: 'The 12 are back, and the change is recorded in the item history.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } }
+      ] },
+    { id: 'fill-level', title: 'Use things by percent', blurb: 'For what you use a bit at a time: juice, dog food, a bag of flour.',
+      intro: 'Some things are not used up one at a time. A carton of juice or a bin of dog food is easier to describe as a percentage left.',
+      steps: [
+        { t: 'ojqty', title: 'A count does not fit', body: 'Orange juice shows as 1 jug, but you drink it bit by bit. A count cannot show how much is left.', html: function () { return list({ rows: [OJ(), EGGS, CHEDDAR] }); } },
+        { t: 'more', title: 'Open the ⋯ menu', body: 'Switching an item to percent starts from its ⋯ button.', html: function () { return list({ rows: [OJ(), EGGS, CHEDDAR] }); } },
+        { t: 'track', tap: 1, title: 'Choose Track by fill level', body: 'This changes the item from a count to a percentage. Track by count in the same menu switches it back.', html: function () { return list({ rows: [OJ({ menu: menu(false, 'Track by fill level') }), EGGS, CHEDDAR] }); } },
+        { t: 'dlgin', title: 'Say how full it is', body: 'A box asks roughly how full it is right now, from 0 to 100. Type 60 for a bit more than half.', html: function () { return dialog([OJ(), EGGS, CHEDDAR], 'Roughly how full is "Orange juice" right now? (0-100%)', '60'); } },
+        { t: 'ojqty', title: 'Now it shows a percent', body: 'The row shows 60% and a bar that fills to match.', html: function () { return list({ rows: [OJ({ pct: 60 }), EGGS, CHEDDAR] }); } },
+        { t: 'minus', tap: 1, title: 'Tap − to use some', body: 'Each tap on − takes off 10%. Tap + to add 10% back.', html: function () { return list({ rows: [OJ({ pct: 60 }), EGGS, CHEDDAR] }); } },
+        { t: 'ojqty', title: '60% becomes 50%', body: 'Good for a glass or two. For a bigger change, set the percent directly.', html: function () { return list({ rows: [OJ({ pct: 50 }), EGGS, CHEDDAR] }); } },
+        { t: 'qedit', title: 'Tap the percent to type it', body: 'Tap the number on the row, type what is left, for example 20, then press Done. One step instead of tapping − three times.', html: function () { return list({ rows: [OJ({ pct: 50, edit: '20' }), EGGS, CHEDDAR] }); } },
+        { t: 'oj', title: 'Low stock shows up', body: 'The row now says 20%. Below 25% it is flagged Low. Tapping − at 10% or less finishes this carton.', html: function () { return list({ rows: [OJ({ pct: 20 }), EGGS, CHEDDAR] }); } }
       ] },
     { id: 'buy-again', title: 'Buy it again', blurb: 'Restock something without retyping it.',
       intro: 'When you buy something you have bought before, start from the old item instead of typing it all again.',
