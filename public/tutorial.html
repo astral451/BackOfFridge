@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+// See index.html for why this runs inline, before the stylesheet.
+(function () {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BackOfFridge - Tutorial</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="tutorial.css">
+</head>
+<body>
+  <header>
+    <h1 id="pageTitle">Tutorial</h1>
+    <a href="help.html">&larr; Quick start</a>
+    <a href="index.html">Inventory</a>
+  </header>
+  <!-- Public like help.html: same for everyone, no login needed. -->
+  <main id="app" class="tut-page"></main>
+  <script src="tutorial.js"></script>
+</body>
+</html>
