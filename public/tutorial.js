@@ -167,8 +167,8 @@
   });
   var nav = $('tutNav');
   var prevT = TUTORIALS[idx - 1], nextT = TUTORIALS[idx + 1];
-  nav.innerHTML = '<a href="' + (prevT ? 'tutorial.html?t=' + prevT.id : 'help.html') + '">&larr; ' + (prevT ? esc(prevT.title) : 'Quick start') + '</a>' +
-    (nextT ? '<a href="tutorial.html?t=' + nextT.id + '">' + esc(nextT.title) + ' &rarr;</a>' : '<a href="help.html">Quick start &rarr;</a>');
+  nav.innerHTML = '<a href="' + (prevT ? 'tutorial.html?t=' + prevT.id : 'help.html#workflow') + '">&larr; ' + (prevT ? esc(prevT.title) : 'Workflow overview') + '</a>' +
+    (nextT ? '<a href="tutorial.html?t=' + nextT.id + '">' + esc(nextT.title) + ' &rarr;</a>' : '<a href="help.html#workflow">Workflow overview &rarr;</a>');
 
   function place(name, doTap) {
     var ring = $('ring'), tap = $('tap'), screen = $('screen');
@@ -209,10 +209,6 @@
   function start() { show(); schedule(); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
 
-  function renderIndex() {
-    document.title = 'BackOfFridge - Tutorials';
-    $('pageTitle').textContent = 'Tutorials';
-    $('app').innerHTML = '<p class="tut-lede">Short animated walkthroughs, each with the steps written out underneath.</p><ol class="tut-index">' +
-      TUTORIALS.map(function (t, i) { return '<li><a href="tutorial.html?t=' + t.id + '"><b>' + (i + 1) + '. ' + esc(t.title) + '</b><span>' + esc(t.blurb) + '</span></a></li>'; }).join('') + '</ol>';
-  }
+  // No (or an unknown) tutorial: the overview on the quick start page lists them.
+  function renderIndex() { location.replace('help.html#workflow'); }
 })();

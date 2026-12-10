@@ -1344,3 +1344,9 @@ a.trip-row { text-decoration: none; }
 .help-skip { display: block; text-align: center; margin: 0 0 18px; padding: 11px 14px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; text-decoration: none; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.help-stepbtns { display: flex; flex-direction: column; gap: 10px; }
+.help-stepbtn { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; }
+.help-stepbtn i { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1rem "Libre Franklin", sans-serif; font-style: normal; display: grid; place-items: center; }
+.help-stepbtn span { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+.help-stepbtn b { display: block; font-size: 1rem; color: var(--text); margin-bottom: 1px; }
+.help-stepbtn:active { background: var(--surface-2); }
