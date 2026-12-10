@@ -38,22 +38,19 @@ house can see what's there before it goes to waste.
 
 *Draft. Re-check against the recording.*
 
-## Set it up in five steps
+## The whole loop
 
-These are the minimum. Each step links to its topic page for the detail.
+Start by adding your [locations](topics/locations.md), the places you keep
+food. Then add what you have, in the [inventory](topics/inventory.md): a name,
+how many, where it goes and roughly when it expires.
 
-1. **Add your locations.** Locations are the places you keep food: fridge, freezer,
-   pantry. See [Locations](topics/locations.md).
-2. **Add what you have.** Tap **+** (or use Quick add) and log an item with a
-   name, a location, a quantity and, for perishables, an expiration date. See
-   [Inventory](topics/inventory.md).
-3. **Look at the list.** Items are grouped by location, and ones expiring soon are
-   marked. See [Inventory](topics/inventory.md).
-4. **Use things up.** Open an item's ⋯ menu and choose Consumed or Throw out.
-   (Topic page to come.)
-5. **Come back when you shop.** Buy again from the ⋯ menu saves retyping.
+From then on, look at the list to see what you have and what to use first.
+When you eat or toss something, use it up so the list stays true. And next
+time you shop, buy it again instead of retyping it.
 
-<!-- Walkthrough clip for steps 2-4: media/quick-start/ (see ../README.md) -->
+In the app, each part of this links to a short animated walkthrough
+(`public/tutorial.html`). Here, only the parts that have a topic page are
+linked.
 
 ## What next
 
