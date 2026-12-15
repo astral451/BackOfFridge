@@ -80,6 +80,18 @@ router.post('/:id/ingredients/:ingId/link', requirePermission('items:write'), (r
   res.json({ ok: true, item_key: key });
 });
 
+// POST /api/recipes/:id/ingredients/:ingId/sub - body { note }: what you used
+// instead, noted while cooking. An empty note clears it.
+router.post('/:id/ingredients/:ingId/sub', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const note = String((req.body && req.body.note) || '').trim().slice(0, 200);
+  if (!recipes.setSubNote(req.householdId, r.id, Number(req.params.ingId), note)) {
+    return res.status(404).json({ error: 'Ingredient not found' });
+  }
+  res.json({ ok: true, sub_note: note || null });
+});
+
 // POST /api/recipes/:id/ingredients/:ingId/accept - body { item_id }: this
 // product counts for an any-brand ingredient from now on ("Counts as ...?").
 router.post('/:id/ingredients/:ingId/accept', requirePermission('items:write'), (req, res) => {

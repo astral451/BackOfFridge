@@ -22,6 +22,14 @@
     <button id="logoutBtn" class="small">Log out</button>
   </header>
   <main class="recipe-page">
+    <details id="importBox" class="import-box">
+      <summary>Import a recipe file</summary>
+      <p class="section-hint">Choose a recipe .json (for example the one in <code>docs/recipes/</code>), or paste its text. It fills in the form so you can check it before saving.</p>
+      <input id="importFile" type="file" accept=".json,application/json">
+      <textarea id="importText" rows="4" placeholder="Or paste recipe JSON here"></textarea>
+      <button type="button" id="importPasteBtn" class="small">Load pasted text</button>
+      <p id="importMsg" class="section-hint" role="status" hidden></p>
+    </details>
     <form id="recipeForm" class="recipe-form">
       <label>Title <input id="rTitle" type="text" required autocomplete="off" placeholder="Cabbage and polska sausage"></label>
       <div class="recipe-two">
@@ -30,7 +38,7 @@
       </div>
 
       <h3>Ingredients</h3>
-      <p class="section-hint">Pick an amount and a unit. "+ range" is for "4 to 6". Leave the amount empty for "to taste". "Other…" lets you type one that isn't listed.</p>
+      <p class="section-hint">Amount, unit, name. Amounts can be "1 1/2" or "4 to 6"; leave it blank for "to taste". Swapped something while cooking? Note it on the recipe page.</p>
       <div id="ingRows"></div>
       <button type="button" id="addIng" class="small">+ Add ingredient</button>
 

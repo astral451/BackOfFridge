@@ -326,3 +326,17 @@ test('deleting a recipe removes its ingredients', async () => {
   assert.strictEqual((await call('DELETE', `/api/recipes/${made.body.id}`)).status, 204);
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_ingredients WHERE recipe_id = ?').get(made.body.id).n, 0);
 });
+
+test('a substitution note is added while cooking, survives an edit, and stays in its household', async () => {
+  const made = (await call('POST', '/api/recipes', { ...CABBAGE, title: 'Sub note recipe' })).body;
+  const ing = made.ingredients[0];
+  assert.strictEqual(ing.sub_note, null);
+  const set = await call('POST', `/api/recipes/${made.id}/ingredients/${ing.id}/sub`, { note: '  turkey kielbasa ' });
+  assert.strictEqual(set.body.sub_note, 'turkey kielbasa');
+  // The edit form doesn't send sub_note; it must still be there afterwards.
+  const edited = (await call('PUT', `/api/recipes/${made.id}`, { ...CABBAGE, title: 'Sub note recipe' })).body;
+  assert.strictEqual(edited.ingredients[0].sub_note, 'turkey kielbasa');
+  assert.strictEqual((await call('POST', `/api/recipes/${made.id}/ingredients/${edited.ingredients[0].id}/sub`, { note: '' }, H2)).status, 404);
+  const cleared = await call('POST', `/api/recipes/${made.id}/ingredients/${edited.ingredients[0].id}/sub`, { note: '' });
+  assert.strictEqual(cleared.body.sub_note, null);
+});

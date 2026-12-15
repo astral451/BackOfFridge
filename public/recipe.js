@@ -44,6 +44,44 @@
     return s;
   }
 
+  // "Used something else?": an optional note added while prepping. Nothing
+  // is asked for up front; tap to add one, tap the note to change it.
+  function subLine(g) {
+    var wrap = rc.el('div', 'sub-line no-print');
+    function show() {
+      wrap.textContent = '';
+      var btn = rc.el('button', 'sub-btn', g.sub_note ? 'Used instead: ' + g.sub_note : 'Used something else?');
+      btn.type = 'button';
+      if (g.sub_note) btn.classList.add('has-note');
+      btn.addEventListener('click', edit);
+      wrap.appendChild(btn);
+    }
+    function edit() {
+      wrap.textContent = '';
+      var box = rc.el('input', 'sub-input');
+      box.type = 'text';
+      box.maxLength = 200;
+      box.value = g.sub_note || '';
+      box.placeholder = 'e.g. white wine (blank to clear)';
+      box.setAttribute('aria-label', 'What you used instead of ' + g.name);
+      var save = rc.el('button', 'small', 'Save');
+      save.type = 'button';
+      function done() {
+        var note = box.value.trim();
+        rc.apiFetch('/recipes/' + encodeURIComponent(recipe.id) + '/ingredients/' + g.id + '/sub',
+          { method: 'POST', body: JSON.stringify({ note: note }) })
+          .then(function (r) { g.sub_note = r.sub_note; show(); })
+          .catch(function (ex) { alert(ex.message); });
+      }
+      save.addEventListener('click', done);
+      box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') show(); });
+      wrap.appendChild(box); wrap.appendChild(save);
+      box.focus();
+    }
+    show();
+    return wrap;
+  }
+
   function render() {
     document.getElementById('rTitle').textContent = recipe.title;
     document.title = 'BackOfFridge - ' + recipe.title;
@@ -68,6 +106,7 @@
       main.appendChild(rc.el('span', 'ing-text', ' ' + g.name + (g.brand_only ? ' (this brand)' : '') + (g.prep ? ', ' + g.prep : '') +
         (g.alternatives && g.alternatives.length ? ' (or ' + g.alternatives.join(', ') + ')' : '')));
       li.appendChild(main);
+      li.appendChild(subLine(g));
       if (g.check_notes) li.appendChild(rc.el('div', 'ing-note', 'Doesn\u2019t scale evenly \u2014 check the notes.'));
       var row = rowsById[g.id];
       if (row) li.appendChild(checkLine(g, row));
