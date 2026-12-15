@@ -711,7 +711,7 @@
     document.getElementById('f-category').value = 'perishable';
     setFormExpiry('');
     document.getElementById('f-tag-new').classList.add('hidden');
-    document.getElementById('moreFields').hidden = true;
+    document.getElementById('moreFields').hidden = false;
     setScanStatus('');
     setProductInfo(null);
     lastLookedUp = null;

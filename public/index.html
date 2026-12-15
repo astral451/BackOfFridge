@@ -152,8 +152,9 @@
               </div>
             </section>
 
-            <button class="disclosure-toggle" type="button" data-toggle="moreFields">More details (unit, category, tag, notes) ▾</button>
-            <div class="form-grid" hidden id="moreFields">
+            <!-- Always open: the details (unit, category, tag, notes) are used
+                 often enough that a disclosure just got in the way. -->
+            <div class="form-grid" id="moreFields">
               <label>Unit <input type="text" id="f-unit" placeholder="oz, lb, box..."></label>
               <div class="full equiv-field">
                 <span class="equiv-label">Also equals, per package (optional)</span>

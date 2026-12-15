@@ -87,7 +87,7 @@
       '<div class="t-qty"' + at('qty') + '>Qty <span class="t-sb">&minus;</span><span class="t-qv">' + (o.qty || '1') + '</span><span class="t-sb">+</span></div></div>' +
       '<div class="t-sec"' + at('where') + '><h5>Where</h5><div class="t-tiles">' + tiles + '</div></div>' +
       '<div class="t-sec"' + at('expsec') + '><h5>Expires <span class="t-seg"><span class="on">Approx</span><span>Exact date</span></span></h5><div class="t-exp">' + (o.summary || '') + '</div><div class="t-grid">' + chips + '</div></div>' +
-      '<div class="t-more">More details (unit, category, tag, notes) &#9662;</div>' +
+      '<div class="t-details"><div class="t-field ph">Unit</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
       '<div class="t-foot"><div class="t-save"' + at('save') + '>Save</div><div class="t-save alt">Save &amp; scan next</div></div></div>';
   }
 

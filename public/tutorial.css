@@ -138,3 +138,5 @@
 .t-track div { height: 100%; background: var(--accent); border-radius: 999px; }
 .t-qedit { width: 100%; border: 2px solid var(--accent); border-radius: 6px; background: var(--bg); padding: 2px 4px; font: 500 11px "JetBrains Mono", monospace; text-align: center; white-space: nowrap; }
 .t-qedit small { color: var(--muted); font-size: 10px; margin-left: 2px; }
+.t-details { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.t-details .t-field { min-height: 30px; padding: 7px 9px; font-size: 11.5px; }
