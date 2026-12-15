@@ -1320,6 +1320,7 @@
 
   function matchesStatusChip(item) {
     if (statusChip === 'soon') return rowClass(item) === 'expiring-soon';
+    if (statusChip === 'expired') return rowClass(item) === 'expired';
     if (statusChip === 'low') return !!item.low_stock;
     return true;
   }
