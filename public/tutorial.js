@@ -54,7 +54,7 @@
       '<div class="t-search' + (o.search ? ' val' : '') + '"' + at('search') + '>' + (o.search ? o.search + '<span class="t-caret"></span>' : 'Search...') + '</div>' +
       '<div class="t-grp"' + at('grp') + '><span>' + (o.group || 'Fridge') + '</span><span>&#9662;</span></div>' +
       '<div class="t-rows">' + (o.rows || []).map(row).join('') + '</div>' +
-      '<div class="t-bar"><div class="t-qa">Quick add… milk, 1 gallon, fridge, dairy</div><div class="t-sq sec">' + CAM + '</div><div class="t-sq"' + at('plus') + '>+</div></div>';
+      (o.bubble ? bubble(o.bubble) : '') + '<div class="t-bar"><div class="t-qa"' + at('qa') + '>' + (o.qaText || 'Quick add… milk, 1 gallon, fridge, dairy') + '</div><div class="t-sq sec"' + at('cam') + '>' + CAM + '</div><div class="t-sq"' + at('plus') + '>+</div></div>';
   }
   // A native-style question box over a list. rows: the list behind it.
   function dialog(rows, text, val, group) {
@@ -73,22 +73,35 @@
   }
 
   // ----- Log a purchase card -----
-  // o: name, qty, loc, chip, summary, caret (cursor in the name box)
+  // o: name, qty, unit, unitCaret, loc, chip, summary, caret (cursor in the
+  // name box), barcode, status, src {a, b} ("Found on Open Food Facts")
   function card(o) {
     o = o || {};
     var tiles = ['Fridge', 'Freezer', 'Pantry'].map(function (n) {
       return '<span class="t-tile' + (o.loc === n ? ' on' : '') + '"' + at('tile-' + n.toLowerCase()) + '>' + n + '</span>';
     }).join('') + '<span class="t-tile new">+ New</span>';
     var chips = ['3 days', '1 wk', '2 wk', '4 wk', '3 mo', '6 mo', '1 yr', 'None'].map(function (n) {
-      return '<span class="t-ec' + (o.chip === n ? ' on' : '') + '"' + at(n === '1 wk' ? 'chip-1w' : '') + '>' + n + '</span>';
+      var key = n === '1 wk' ? 'chip-1w' : n === '2 wk' ? 'chip-2w' : '';
+      return '<span class="t-ec' + (o.chip === n ? ' on' : '') + '"' + at(key) + '>' + n + '</span>';
     }).join('');
     return '<div class="t-card"><div class="t-x">&#10005;</div><h4>Log a purchase</h4>' +
-      '<div class="t-prod"><div class="t-field' + (o.name ? '' : ' ph') + '"' + at('name') + '>' + (o.name ? o.name + (o.caret ? '<span class="t-caret"></span>' : '') : 'Item name') + '</div>' +
-      '<div class="t-qty"' + at('qty') + '>Qty <span class="t-sb">&minus;</span><span class="t-qv">' + (o.qty || '1') + '</span><span class="t-sb">+</span></div></div>' +
+      '<div class="t-brow"><div class="t-field flex1' + (o.barcode ? '' : ' ph') + '"' + at('barcode') + '>' + (o.barcode || 'Barcode (type or scan)') + '</div><div class="t-scanbtn"' + at('scanbtn') + '>' + CAM + ' Scan</div></div>' +
+      (o.status ? '<div class="t-status"' + at('status') + '>' + o.status + '</div>' : '') +
+      '<div class="t-prod"' + at('prod') + '>' +
+      (o.src ? '<div class="t-src"' + at('src') + '><b>' + o.src.a + '</b>' + (o.src.b ? '<span>' + o.src.b + '</span>' : '') + '</div>' : '') +
+      '<div class="t-field' + (o.name ? '' : ' ph') + '"' + at('name') + '>' + (o.name ? o.name + (o.caret ? '<span class="t-caret"></span>' : '') : 'Item name') + '</div>' +
+      '<div class="t-qty"' + at('qty') + '>Qty <span class="t-sb">&minus;</span><span class="t-qv">' + (o.qty || '1') + '</span><span class="t-sb">+</span><span class="t-qunit"' + at('qunit') + '>' + (o.unit || '') + '</span></div></div>' +
       '<div class="t-sec"' + at('where') + '><h5>Where</h5><div class="t-tiles">' + tiles + '</div></div>' +
       '<div class="t-sec"' + at('expsec') + '><h5>Expires <span class="t-seg"><span class="on">Approx</span><span>Exact date</span></span></h5><div class="t-exp">' + (o.summary || '') + '</div><div class="t-grid">' + chips + '</div></div>' +
-      '<div class="t-details"><div class="t-field ph">Unit</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
+      '<div class="t-details"><div class="t-field' + (o.unit ? '' : ' ph') + '"' + at('unit') + '>' + (o.unit ? o.unit : 'Unit') + (o.unitCaret ? '<span class="t-caret"></span>' : '') + '</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
       '<div class="t-foot"><div class="t-save"' + at('save') + '>Save</div><div class="t-save alt">Save &amp; scan next</div></div></div>';
+  }
+  function camera() {
+    return '<div class="t-cam"><div class="t-camhint">Point at the barcode</div><div class="t-vf"' + at('vf') + '><div class="t-code"></div><div class="t-line"></div></div><div class="t-shutter"' + at('shutter') + '></div></div>';
+  }
+  // The phone keyboard's microphone: a speech bubble over the list.
+  function bubble(text) {
+    return '<div class="t-bubble"' + at('bubble') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>&ldquo;' + text + '&rdquo;</span></div>';
   }
 
   var BASE = [EGGS, CHEDDAR];
@@ -112,6 +125,31 @@
         { t: 'chip-1w', tap: 1, title: 'Say roughly when it expires', body: 'Tap an approximate time, from 3 days to 1 yr. Exact date picks a specific day, and None is for food that does not expire.', html: function () { return card({ name: 'Whole milk', qty: '2', loc: 'Fridge', chip: '1 wk', summary: 'Expires in 1 week' }); } },
         { t: 'save', tap: 1, title: 'Tap Save', body: 'Save & scan next saves and clears the card so you can keep going.', html: function () { return card({ name: 'Whole milk', qty: '2', loc: 'Fridge', chip: '1 wk', summary: 'Expires in 1 week' }); } },
         { t: 'milk', title: 'It is on the list', body: 'The new item appears under its location with its expiration.', html: function () { var m = MILK(); m.meta = 'in 7 days'; m.cls = 'fresh'; m.badge = ''; return list({ rows: [m, EGGS, CHEDDAR], stats: '10 active · 0 expiring soon · 0 expired' }); } }
+      ] },
+    { id: 'quick-add', title: 'Add by voice or typing', blurb: 'Say or type one line and the entry fills itself in.',
+      intro: 'Instead of filling in the card field by field, say the whole thing in one go. The app works out the name, how many, the size, where it goes and when it expires.',
+      steps: [
+        { t: 'qa', tap: 1, title: 'Tap the quick add box', body: 'It is the long box at the bottom of the list. Your keyboard opens.', html: function () { return list({ rows: BASE }); } },
+        { t: 'bubble', title: 'Say it, with a few key words', body: 'Tap the microphone on your keyboard and say it all. Say the words "quantity" and "size" between the numbers, so your phone does not run them together. Typing works the same way.', html: function () { return list({ rows: BASE, bubble: 'Greek yogurt, quantity four, size 5 ounces, fridge, in two weeks' }); } },
+        { t: 'plus', tap: 1, title: 'Press Return or tap +', body: 'Your words appear in the box. Pressing Return, or tapping +, sends them to the entry card. Nothing is saved yet.', html: function () { return list({ rows: BASE, qaText: 'Greek yogurt quantity four size 5 ounces fridge in two weeks' }); } },
+        { t: 'name', title: 'The name comes first', body: 'The words before the number become the name: Greek yogurt.', html: function () { return card({ name: 'Greek yogurt', qty: '4', unit: '5 oz', loc: 'Fridge', chip: '2 wk', summary: 'Expires in 2 weeks' }); } },
+        { t: 'qty', title: 'How many, and how big', body: 'Quantity four is the count. Size 5 ounces is the size of each one, shown beside the count.', html: function () { return card({ name: 'Greek yogurt', qty: '4', unit: '5 oz', loc: 'Fridge', chip: '2 wk', summary: 'Expires in 2 weeks' }); } },
+        { t: 'where', title: 'Where it goes', body: 'Fridge matches one of your locations. A close match is enough, so "kitchen fridge" can still find Fridge.', html: function () { return card({ name: 'Greek yogurt', qty: '4', unit: '5 oz', loc: 'Fridge', chip: '2 wk', summary: 'Expires in 2 weeks' }); } },
+        { t: 'expsec', title: 'When it expires', body: '"In two weeks" sets the expiration. A full date such as May 16, 2027 works too.', html: function () { return card({ name: 'Greek yogurt', qty: '4', unit: '5 oz', loc: 'Fridge', chip: '2 wk', summary: 'Expires in 2 weeks' }); } },
+        { t: 'save', tap: 1, title: 'Check it, then Save', body: 'Fix anything it got wrong, then tap Save.', html: function () { return card({ name: 'Greek yogurt', qty: '4', unit: '5 oz', loc: 'Fridge', chip: '2 wk', summary: 'Expires in 2 weeks' }); } }
+      ] },
+    { id: 'scan', title: 'Add by scanning', blurb: 'Photograph a barcode, then add the size of the container.',
+      intro: 'A barcode photo fills in the product for you. The first time, you may need to add the size. Next time the app remembers it.',
+      steps: [
+        { t: 'cam', tap: 1, title: 'Tap the camera button', body: 'It sits next to + at the bottom of the list and starts a new purchase from a barcode.', html: function () { return list({ rows: BASE }); } },
+        { t: 'vf', title: 'Photograph the barcode', body: 'Your phone camera opens. Fill the frame with the barcode and take the picture. You can also type the number, or use a Bluetooth or USB scanner.', html: function () { return camera(); } },
+        { t: 'status', title: 'It looks the code up', body: 'The picture is read on the server. It takes a second or two.', html: function () { return card({ barcode: '0 12345 67890 5', status: 'Reading barcode…' }); } },
+        { t: 'src', title: 'It fills in what it knows', body: 'The first time, the name comes from Open Food Facts, a free product database. The note says where it came from.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Found on Open Food Facts', b: 'Goya' }, name: 'Black beans' }); } },
+        { t: 'unit', title: 'Add the size of one can', body: 'No size came back, so type it into Unit: 15 oz. Unit is the size of each one, and Qty is how many.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Found on Open Food Facts', b: 'Goya' }, name: 'Black beans', unit: '15 oz', unitCaret: 1 }); } },
+        { t: 'qty', title: 'Size shows beside the count', body: 'Buying two cans reads as Qty 2 next to 15 oz. The size travels with the item from now on.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Found on Open Food Facts', b: 'Goya' }, name: 'Black beans', qty: '2', unit: '15 oz' }); } },
+        { t: 'where', title: 'Pick where it goes', body: 'Choose the location and, if it expires, roughly when. Then Save.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Found on Open Food Facts', b: 'Goya' }, name: 'Black beans', qty: '2', unit: '15 oz', loc: 'Pantry', chip: '1 yr', summary: 'Expires in 1 year' }); } },
+        { t: 'save', tap: 1, title: 'Tap Save', body: 'The app remembers this barcode for your household, with the name, size and location you chose.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Found on Open Food Facts', b: 'Goya' }, name: 'Black beans', qty: '2', unit: '15 oz', loc: 'Pantry', chip: '1 yr', summary: 'Expires in 1 year' }); } },
+        { t: 'src', title: 'Next time it is all there', body: 'Scan the same can again and the card says Bought before, with the name, size and location already filled in.', html: function () { return card({ barcode: '0 12345 67890 5', src: { a: 'Bought before', b: 'Goya' }, name: 'Black beans', qty: '2', unit: '15 oz', loc: 'Pantry' }); } }
       ] },
     { id: 'read-list', title: 'Look at the list', blurb: 'Read what you have and what needs using first.',
       intro: 'The main list answers one question: what do we have, and what should we use first?',
