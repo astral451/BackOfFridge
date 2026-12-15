@@ -159,3 +159,4 @@
 .t-bubble::after { content: ""; position: absolute; left: 34px; bottom: -8px; border: 8px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
 .t-bubble svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; }
 @media (prefers-reduced-motion: reduce) { .t-line { animation: none; } }
+.t-row.gone > :not(.t-menu) { opacity: 0.5; }

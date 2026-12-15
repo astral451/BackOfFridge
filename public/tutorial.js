@@ -20,6 +20,7 @@
   var EGGS = { name: 'Eggs', meta: 'in 19 days', qty: '12 ct', t: 'eggs' };
   var CHEDDAR = { name: 'Cheddar block', meta: 'in 34 days', qty: '1 lb' };
   var YOGURT = { name: 'Greek yogurt', meta: '3 days ago', qty: '4 ct', cls: 'exp', t: 'yogrow' };
+  var BERRIES = function (o) { o = o || {}; return { name: 'Strawberries', meta: '3 days ago', qty: '1 pack', cls: o.gone ? 'exp gone' : 'exp', t: 'berries', ot: 'more', menu: o.menu }; };
   var WATER = function (o) { o = o || {}; return { name: 'Bottled water', qty: o.n + ' bottles', t: 'water', st: 'waterst', minus: 'minus', qt: 'waterqty', ot: 'more', menu: o.menu, edit: o.edit }; };
   var BEANS = { name: 'Canned beans', qty: '6 cans' };
   var PASTA = { name: 'Pasta', qty: '3 boxes' };
@@ -35,7 +36,7 @@
     if (withUndo) items.push('Undo');
     items = items.concat(['Edit', 'Track by fill level', 'Buy again', 'Delete']);
     return '<div class="t-menu"' + at('menu') + '>' + items.map(function (n) {
-      var key = { 'Consumed': 'consumed', 'Undo': 'undo', 'Buy again': 'buyagain', 'Track by fill level': 'track' }[n];
+      var key = { 'Consumed': 'consumed', 'Undo': 'undo', 'Buy again': 'buyagain', 'Track by fill level': 'track', 'Throw out': 'throwout', 'Edit': 'edit', 'Delete': 'delete' }[n];
       return '<div' + at(key) + (hot === n ? ' class="hot"' : '') + '>' + n + '</div>';
     }).join('') + '</div>';
   }
@@ -43,7 +44,7 @@
   function list(o) {
     o = o || {};
     var chip = o.chip || 'Active';
-    var chips = [['All', ''], ['Active', ''], ['Expiring soon', 'chipsoon'], ['Expired', 'chipexp'], ['Low stock', '']].map(function (c) {
+    var chips = [['All', 'chipall'], ['Active', ''], ['Expiring soon', 'chipsoon'], ['Expired', 'chipexp'], ['Low stock', '']].map(function (c) {
       return '<span class="t-chip' + (c[0] === chip ? ' on' : '') + '"' + at(c[1]) + '>' + c[0] + '</span>';
     }).join('');
     var nav = ['Lists', 'Recipes', 'At a glance', 'Locations', 'Tags', 'Settings', 'Help'].map(function (n) {
@@ -60,6 +61,12 @@
   function dialog(rows, text, val, group) {
     return list({ rows: rows, group: group }) + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
       '<div class="t-in t-caret"' + at('dlgin') + '>' + val + '</div><div class="t-acts"><span>Cancel</span><span class="ok">OK</span></div></div>';
+  }
+
+  // A yes/no box over a list (no text field).
+  function confirmBox(rows, text) {
+    return list({ rows: rows }) + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
+      '<div class="t-acts"><span>Cancel</span><span class="ok"' + at('dlgok') + '>OK</span></div></div>';
   }
 
   // ----- Manage Locations page -----
@@ -84,7 +91,7 @@
       var key = n === '1 wk' ? 'chip-1w' : n === '2 wk' ? 'chip-2w' : '';
       return '<span class="t-ec' + (o.chip === n ? ' on' : '') + '"' + at(key) + '>' + n + '</span>';
     }).join('');
-    return '<div class="t-card"><div class="t-x">&#10005;</div><h4>Log a purchase</h4>' +
+    return '<div class="t-card"><div class="t-x">&#10005;</div><h4>' + (o.title || 'Log a purchase') + '</h4>' +
       '<div class="t-brow"><div class="t-field flex1' + (o.barcode ? '' : ' ph') + '"' + at('barcode') + '>' + (o.barcode || 'Barcode (type or scan)') + '</div><div class="t-scanbtn"' + at('scanbtn') + '>' + CAM + ' Scan</div></div>' +
       (o.status ? '<div class="t-status"' + at('status') + '>' + o.status + '</div>' : '') +
       '<div class="t-prod"' + at('prod') + '>' +
@@ -94,7 +101,7 @@
       '<div class="t-sec"' + at('where') + '><h5>Where</h5><div class="t-tiles">' + tiles + '</div></div>' +
       '<div class="t-sec"' + at('expsec') + '><h5>Expires <span class="t-seg"><span class="on">Approx</span><span>Exact date</span></span></h5><div class="t-exp">' + (o.summary || '') + '</div><div class="t-grid">' + chips + '</div></div>' +
       '<div class="t-details"><div class="t-field' + (o.unit ? '' : ' ph') + '"' + at('unit') + '>' + (o.unit ? o.unit : 'Unit') + (o.unitCaret ? '<span class="t-caret"></span>' : '') + '</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
-      '<div class="t-foot"><div class="t-save"' + at('save') + '>Save</div><div class="t-save alt">Save &amp; scan next</div></div></div>';
+      '<div class="t-foot"><div class="t-save"' + at('save') + '>' + (o.saveLabel || 'Save') + '</div>' + (o.saveLabel ? '' : '<div class="t-save alt">Save &amp; scan next</div>') + '</div></div>';
   }
   function camera() {
     return '<div class="t-cam"><div class="t-camhint">Point at the barcode</div><div class="t-vf"' + at('vf') + '><div class="t-code"></div><div class="t-line"></div></div><div class="t-shutter"' + at('shutter') + '></div></div>';
@@ -187,6 +194,19 @@
         { t: 'ojqty', title: '60% becomes 50%', body: 'Good for a glass or two. For a bigger change, set the percent directly.', html: function () { return list({ rows: [OJ({ pct: 50 }), EGGS, CHEDDAR] }); } },
         { t: 'qedit', title: 'Tap the percent to type it', body: 'Tap the number on the row, type what is left, for example 20, then press Done. One step instead of tapping − three times.', html: function () { return list({ rows: [OJ({ pct: 50, edit: '20' }), EGGS, CHEDDAR] }); } },
         { t: 'oj', title: 'Low stock shows up', body: 'The row now says 20%. Below 25% it is flagged Low. Tapping − at 10% or less finishes this carton.', html: function () { return list({ rows: [OJ({ pct: 20 }), EGGS, CHEDDAR] }); } }
+      ] },
+    { id: 'menu-actions', title: 'The ⋯ menu: throw out, edit, delete', blurb: 'Waste, fix a mistake, or remove an item.',
+      intro: 'The ⋯ button on every row holds the actions that are not a simple tap on + or −. Here are the three you will use most besides Consumed.',
+      steps: [
+        { t: 'menu', title: 'Every action lives here', body: 'Consumed and Throw out use food up. Edit fixes the details. Track by fill level switches to percent. Buy again restocks, and Delete removes the item.', html: function () { return list({ rows: [BERRIES({ menu: menu(false) }), EGGS, CHEDDAR] }); } },
+        { t: 'throwout', tap: 1, title: 'Food went bad? Throw out', body: 'These strawberries are past their date. Choose Throw out. If you have more than one it asks how many, and with one it just does it.', html: function () { return list({ rows: [BERRIES({ menu: menu(false, 'Throw out') }), EGGS, CHEDDAR] }); } },
+        { t: 'grp', title: 'It leaves your active list', body: 'Thrown out and consumed are recorded differently, so your history can show what was wasted.', html: function () { return list({ rows: [EGGS, CHEDDAR], stats: '8 active · 1 expiring soon · 0 expired' }); } },
+        { t: 'chipall', tap: 1, title: 'See it again with All', body: 'Tap All to include items that are used up or thrown out.', html: function () { return list({ rows: [EGGS, CHEDDAR], stats: '8 active · 1 expiring soon · 0 expired' }); } },
+        { t: 'berries', title: 'Used-up items appear faded', body: 'The strawberries are still there, greyed out. Open ⋯ on one and choose Undo if you threw it out by mistake.', html: function () { return list({ chip: 'All', rows: [EGGS, CHEDDAR, BERRIES({ gone: 1 })] }); } },
+        { t: 'edit', tap: 1, title: 'Wrong detail? Edit', body: 'Typo in the name, wrong location or expiration? Open ⋯ on the item and choose Edit.', html: function () { return list({ rows: [EGGS, CHEDDAR].map(function (r, i) { return i === 0 ? Object.assign({}, r, { ot: 'more', menu: menu(false, 'Edit') }) : r; }) }); } },
+        { t: 'save', tap: 1, title: 'Change it and save', body: 'The same card opens, filled in and titled Edit item. Fix what is wrong, then tap Save changes.', html: function () { return card({ title: 'Edit item', saveLabel: 'Save changes', name: 'Eggs', qty: '12', unit: 'ct', loc: 'Fridge', summary: 'Expires in 19 days' }); } },
+        { t: 'delete', tap: 1, title: 'Added by mistake? Delete', body: 'Delete is for entries that should never have been there. Open ⋯ and choose Delete.', html: function () { return list({ rows: [EGGS, CHEDDAR].map(function (r, i) { return i === 1 ? Object.assign({}, r, { ot: 'more', menu: menu(false, 'Delete') }) : r; }) }); } },
+        { t: 'dlgok', title: 'Confirm it', body: 'A box asks you to be sure, since deleting removes the item from your list. If the food was wasted, use Throw out instead so it shows in your history.', html: function () { return confirmBox([EGGS, CHEDDAR], 'Delete "Cheddar block"?'); } }
       ] },
     { id: 'buy-again', title: 'Buy it again', blurb: 'Restock something without retyping it.',
       intro: 'When you buy something you have bought before, start from the old item instead of typing it all again.',
