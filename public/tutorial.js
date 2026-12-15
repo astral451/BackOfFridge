@@ -43,7 +43,7 @@
   function list(o) {
     o = o || {};
     var chip = o.chip || 'Active';
-    var chips = [['All', ''], ['Active', ''], ['Expiring soon', 'chipsoon'], ['Low stock', '']].map(function (c) {
+    var chips = [['All', ''], ['Active', ''], ['Expiring soon', 'chipsoon'], ['Expired', 'chipexp'], ['Low stock', '']].map(function (c) {
       return '<span class="t-chip' + (c[0] === chip ? ' on' : '') + '"' + at(c[1]) + '>' + c[0] + '</span>';
     }).join('');
     var nav = ['Lists', 'Recipes', 'At a glance', 'Locations', 'Tags', 'Settings', 'Help'].map(function (n) {
@@ -119,8 +119,10 @@
         { t: 'grp', title: 'Grouped by location', body: 'Each location is a heading. Tap a heading to fold that group away. By location / All items switches to one flat list.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR, YOGURT] }); } },
         { t: 'milkmeta', title: 'When it expires', body: 'Each row says when: in 2 days, expires today, or 3 days ago. Anything due within 3 days turns yellow.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR, YOGURT] }); } },
         { t: 'yogrow', title: 'Expired is red', body: 'Past its date, a row turns red so it stands out.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR, YOGURT] }); } },
-        { t: 'chipsoon', tap: 1, title: 'Show only what is due soon', body: 'The chips filter the list: All, Active, Expiring soon and Low stock. Tap Expiring soon.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR, YOGURT] }); } },
-        { t: 'milk', title: 'Just the urgent ones', body: 'Only items due within 3 days remain. Tap Active to see everything again.', html: function () { return list({ chip: 'Expiring soon', rows: [MILK()] }); } },
+        { t: 'chipsoon', tap: 1, title: 'Show only what is due soon', body: 'The chips filter the list: All, Active, Expiring soon, Expired and Low stock. Tap Expiring soon.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR, YOGURT] }); } },
+        { t: 'milk', title: 'Just the urgent ones', body: 'Only items due within 3 days remain.', html: function () { return list({ chip: 'Expiring soon', rows: [MILK()] }); } },
+        { t: 'chipexp', tap: 1, title: 'Or just what has expired', body: 'Tap Expired to see only the items past their date.', html: function () { return list({ chip: 'Expiring soon', rows: [MILK()] }); } },
+        { t: 'yogrow', title: 'A quick clean-out list', body: 'The expired items are all here. Tap Active to see everything again.', html: function () { return list({ chip: 'Expired', rows: [YOGURT] }); } },
         { t: 'search', title: 'Search by name', body: 'Type in Search to find an item. Filters below it narrows by location or tag.', html: function () { return list({ search: 'egg', rows: [EGGS] }); } }
       ] },
     { id: 'use-up', title: 'Use things up', blurb: 'Take bottles, cans and boxes off the count as you use them.',

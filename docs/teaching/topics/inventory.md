@@ -13,7 +13,7 @@ runs out, so you know what's in the house before you buy more or let it spoil.
 - Items are grouped by location. **By location / All items** switches between
   the grouped view and one flat list.
 - The chips along the top filter the list: **All**, **Active** (the default),
-  **Expiring soon** and **Low stock**.
+  **Expiring soon**, **Expired** and **Low stock**.
 - **Search** finds an item by name. **Filters** narrows by location or tag
   and changes the sort (default, recently added, or name). **Reset** clears
   them.
