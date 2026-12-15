@@ -1325,3 +1325,15 @@ a.trip-row { text-decoration: none; }
 .src-side .muted { flex: 0 0 100%; }
 .src-side .amt-pick, .src-side .unit-pick { flex: 1 1 7em; }
 .recipe-form .src-search { width: 100%; }
+
+/* Cook-time substitution note on the recipe page. */
+.sub-line { margin: 2px 0 0; display: flex; gap: 6px; align-items: center; }
+.sub-btn { background: none; border: 0; padding: 2px 0; color: var(--muted); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted; }
+.sub-btn.has-note { color: inherit; font-style: italic; }
+.sub-input { flex: 1; min-width: 0; }
+/* Simplified recipe form: one line per ingredient. */
+.ing-simple { display: grid; grid-template-columns: 5.5em 6.5em 1fr auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ing-simple .ing-prep { grid-column: 1 / -1; }
+.import-box { margin: 0 0 12px; }
+.import-box textarea { width: 100%; }
+@media (max-width: 480px) { .ing-simple { grid-template-columns: 4.5em 5.5em 1fr auto; } }
