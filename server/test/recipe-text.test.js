@@ -1,12 +1,12 @@
 // Pasted-text recipe import (public/recipe-text.js), checked on a real
-// website recipe saved in test/fixtures/pumpkin-pie.txt.
+// website recipe saved in docs/recipes/great-pumpkin-pie.txt.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const rt = require('../../public/recipe-text.js');
 
-const pie = rt.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'pumpkin-pie.txt'), 'utf8'));
+const pie = rt.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'recipes', 'great-pumpkin-pie.txt'), 'utf8'));
 
 test('pasted pie: title, servings, source, and no review junk', () => {
   assert.strictEqual(pie.title, 'The Great Pumpkin Pie Recipe');
