@@ -88,15 +88,29 @@
     document.title = 'BackOfFridge - ' + r.title;
   }
 
-  // Import: a recipe .json file (like docs/recipes/roasted-turkey-breast.json) or pasted text.
+  // Import: pasted recipe text (the usual case), or a saved recipe file in
+  // our own format, which starts with "{".
   function importText(text) {
     var msg = document.getElementById('importMsg');
+    text = String(text || '').trim();
     try {
-      var r = JSON.parse(text);
-      if (!r || typeof r !== 'object' || !r.title || !Array.isArray(r.ingredients)) throw new Error('needs a title and ingredients');
-      load(r, true);
-      msg.textContent = 'Loaded \u201c' + r.title + '\u201d. Look it over, then save.';
-    } catch (ex) { msg.textContent = 'Couldn\u2019t read that recipe: ' + ex.message; }
+      if (!text) throw new Error('paste a recipe first');
+      var r;
+      if (text.charAt(0) === '{') {
+        r = JSON.parse(text);
+        if (!r || !r.title || !Array.isArray(r.ingredients)) throw new Error('that file has no recipe in it');
+        load(r, true);
+      } else {
+        r = window.recipeText.parse(text);
+        if (!r.title) throw new Error('couldn\u2019t find a title');
+        load({ title: r.title, servings: r.servings, source: r.source, steps: r.steps, ingredients: r.ingredients,
+          notes: r.notes ? { notes: r.notes } : {} }, true);
+      }
+      var bits = [r.ingredients.length + ' ingredients'];
+      if (r.steps && r.steps.length) bits.push(r.steps.length + ' steps');
+      msg.textContent = 'Filled in \u201c' + r.title + '\u201d (' + bits.join(', ') + '). Please look it over, then save.' +
+        (r.ingredients.length ? '' : ' No ingredients were found: is there an \u201cIngredients\u201d heading?');
+    } catch (ex) { msg.textContent = 'Couldn\u2019t use that: ' + ex.message + '.'; }
     msg.hidden = false;
   }
   document.getElementById('importFile').addEventListener('change', function (e) {

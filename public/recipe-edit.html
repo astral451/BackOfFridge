@@ -23,11 +23,11 @@
   </header>
   <main class="recipe-page">
     <details id="importBox" class="import-box">
-      <summary>Import a recipe file</summary>
-      <p class="section-hint">Choose a recipe .json (for example the one in <code>docs/recipes/</code>), or paste its text. It fills in the form so you can check it before saving.</p>
-      <input id="importFile" type="file" accept=".json,application/json">
-      <textarea id="importText" rows="4" placeholder="Or paste recipe JSON here"></textarea>
-      <button type="button" id="importPasteBtn" class="small">Load pasted text</button>
+      <summary>Paste a recipe</summary>
+      <p class="section-hint">Copy a recipe from a website, message or note and paste it here. We&rsquo;ll fill in the form below so you can check it before saving.</p>
+      <textarea id="importText" rows="6" placeholder="Paste the recipe here"></textarea>
+      <button type="button" id="importPasteBtn" class="small">Fill in the form</button>
+      <label class="import-file">or open a saved recipe file <input id="importFile" type="file" accept=".txt,.json,text/plain,application/json"></label>
       <p id="importMsg" class="section-hint" role="status" hidden></p>
     </details>
     <form id="recipeForm" class="recipe-form">
@@ -56,6 +56,7 @@
   </main>
   <script src="connection.js"></script>
   <script src="rcommon.js"></script>
+  <script src="recipe-text.js"></script>
   <script src="recipe-edit.js"></script>
 </body>
 </html>
