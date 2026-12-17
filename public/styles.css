@@ -1363,7 +1363,7 @@ html { scroll-behavior: smooth; }
 .ing-simple .ing-unit { grid-area: unit; }
 .ing-simple .row-icon-btn { grid-area: del; }
 .ing-simple .ing-prep { grid-area: prep; }
-/* One size down (16px -> 15px) so more of a name fits. iOS zooms the page when a field under 16px is focused. */
-.recipe-form .ing-simple input[type=text] { font-size: 15px; }
+/* Name and prep grow with their text (see recipe-edit.js); fields stay 16px so iOS doesn't zoom on focus. */
+.recipe-form .ing-simple textarea { resize: none; overflow: hidden; line-height: 1.3; min-height: 0; display: block; }
 .import-box { margin: 0 0 12px; }
 .import-box textarea { width: 100%; }

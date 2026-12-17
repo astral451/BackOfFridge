@@ -8,6 +8,20 @@
   var UNITS = ['tsp', 'tbsp', 'cup', 'floz', 'pt', 'qt', 'gal', 'oz', 'lb', 'g', 'kg', 'ml', 'l',
     'clove', 'can', 'slice', 'stick', 'head', 'bunch', 'pinch', 'dash', 'piece'];
 
+  // A one-line box that grows to fit what's typed, so long names wrap
+  // instead of scrolling out of sight. Enter doesn't add a line.
+  function grow(cls, ph, label) {
+    var t = rc.el('textarea', cls);
+    t.rows = 1;
+    t.placeholder = ph;
+    t.setAttribute('aria-label', label);
+    t.autocomplete = 'off';
+    t.fit = function () { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+    t.addEventListener('input', t.fit);
+    t.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    return t;
+  }
+
   function input(cls, ph, label) {
     var i = rc.el('input', cls);
     i.type = 'text';
@@ -30,13 +44,13 @@
     var unit = input('ing-unit', 'Unit', 'Unit');
     unit.setAttribute('list', 'unitList');
     unit.value = g.unit || '';
-    var name = input('ing-name', 'Ingredient', 'Ingredient name');
+    var name = grow('ing-name', 'Ingredient', 'Ingredient name');
     name.value = g.name || '';
     var del = rc.el('button', 'row-icon-btn', '\u2715');
     del.type = 'button';
     del.setAttribute('aria-label', 'Remove ingredient');
     del.addEventListener('click', function () { row.remove(); });
-    var prep = input('ing-prep', 'chopped, softened... (optional)', 'Preparation');
+    var prep = grow('ing-prep', 'chopped, softened... (optional)', 'Preparation');
     prep.value = g.prep || '';
     row.appendChild(amt); row.appendChild(unit); row.appendChild(name); row.appendChild(del); row.appendChild(prep);
     row._keep = g;
@@ -44,10 +58,11 @@
       var a = rc.parseAmount(amt.value);
       if (!a) throw new Error('Check the amount for "' + name.value.trim() + '".');
       return Object.assign({}, row._keep, {
-        name: name.value.trim(), qty_min: a.min, qty_max: a.max, unit: unit.value.trim(), prep: prep.value.trim(),
+        name: name.value.replace(/\s+/g, ' ').trim(), qty_min: a.min, qty_max: a.max, unit: unit.value.trim(), prep: prep.value.replace(/\s+/g, ' ').trim(),
       });
     };
     rows.appendChild(row);
+    name.fit(); prep.fit(); // sized once the row is on the page
     return row;
   }
 
