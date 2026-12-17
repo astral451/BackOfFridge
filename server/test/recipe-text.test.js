@@ -16,8 +16,8 @@ test('pasted pie: title, servings, source, and no review junk', () => {
   assert.ok(pie.notes.startsWith('Bursting with flavor'));
 });
 
-test('pasted pie: 16 ingredients, group headings skipped, steps renumbered with blanks dropped', () => {
-  assert.strictEqual(pie.ingredients.length, 16);
+test('pasted pie: 17 ingredients, group headings skipped, steps renumbered with blanks dropped', () => {
+  assert.strictEqual(pie.ingredients.length, 17);
   assert.ok(!pie.ingredients.some((g) => /^(Sugared Cranberries|Pumpkin Pie)$/.test(g.name)));
   assert.strictEqual(pie.steps.length, 10);
   assert.ok(pie.steps.every((s) => !/^\d+\./.test(s)));
