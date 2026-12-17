@@ -64,6 +64,16 @@
     });
   }
 
+
+  // Resets someone's password and shows the new one once. The prompt makes
+  // it easy to select and copy.
+  function resetPassword(u) {
+    if (!confirm('Reset the password for ' + u.username + '?\n\nTheir old password stops working and they are logged out everywhere. You will be shown the new one once.')) return;
+    apiFetch('/admin/users/' + u.id + '/reset-password', { method: 'POST' }).then(function (r) {
+      window.prompt('New password for ' + r.username + ' (shown only once; copy it now):', r.password);
+    }).catch(fail);
+  }
+
   var households = [];
 
   // ----- Pending accounts -----
@@ -204,6 +214,7 @@
       controls.appendChild(select);
     }
 
+    controls.appendChild(button('Reset password', function () { resetPassword(m); }));
     controls.appendChild(button('Remove', function () {
       if (!confirm('Remove ' + m.username + ' from "' + h.name + '"?\n\n' +
         'They go back to waiting for approval. "' + h.name + '"\'s invite code is replaced so they can\'t use it to rejoin; everyone else in it stays logged in and unaffected.')) return;

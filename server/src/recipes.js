@@ -71,6 +71,7 @@ function clean(body) {
       item_key: raw.item_key ? String(raw.item_key).trim() : null,
       brand_only: raw.brand_only && raw.item_key ? 1 : 0,
       density: num(raw.density) > 0 ? num(raw.density) : null,
+      sub_note: raw.sub_note ? String(raw.sub_note).trim() : null,
     });
   }
   return {
@@ -94,12 +95,12 @@ function clean(body) {
 function writeIngredients(householdId, recipeId, ingredients) {
   const ins = db.prepare(`
     INSERT INTO recipe_ingredients (recipe_id, household_id, position, raw, name, qty_min, qty_max, unit,
-      prep, note_ref, alternatives, scales_with, always_have, item_key, density, sources, brand_only)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      prep, note_ref, alternatives, scales_with, always_have, item_key, density, sources, brand_only, sub_note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   ingredients.forEach((g, i) => {
     ins.run(recipeId, householdId, i, g.raw, g.name, g.qty_min, g.qty_max, g.unit, g.prep, g.note_ref,
-      json(g.alternatives), g.scales_with, g.always_have, g.item_key, g.density, json(g.sources || []), g.brand_only ? 1 : 0);
+      json(g.alternatives), g.scales_with, g.always_have, g.item_key, g.density, json(g.sources || []), g.brand_only ? 1 : 0, g.sub_note || null);
   });
 }
 
@@ -124,13 +125,14 @@ const replaceRecipe = db.transaction((householdId, id, value) => {
     json(value.notes), json(value.timing), json(value.nutrition), value.source, id, householdId);
   if (!r.changes) return null;
   // Keep a confirmed link or density when the same ingredient is still there.
-  const old = db.prepare('SELECT name, item_key, density FROM recipe_ingredients WHERE recipe_id = ?').all(id);
+  const old = db.prepare('SELECT name, item_key, density, sub_note FROM recipe_ingredients WHERE recipe_id = ?').all(id);
   db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
   for (const g of value.ingredients) {
     const was = old.find((o) => o.name.toLowerCase() === g.name.toLowerCase());
     if (was) {
       if (!g.item_key && !g.brand_only) g.item_key = was.item_key;
       if (!g.density) g.density = was.density;
+      if (!g.sub_note) g.sub_note = was.sub_note;
     }
   }
   writeIngredients(householdId, id, value.ingredients);
@@ -179,6 +181,14 @@ function acceptProduct(householdId, recipeId, ingredientId, itemKey) {
   if (!sources.some((x) => x.item_key === itemKey)) sources.push({ item_key: itemKey, from_qty: null, from_unit: '', to_qty: null, to_unit: '' });
   db.prepare('UPDATE recipe_ingredients SET sources = ? WHERE id = ?').run(json(sources), g.id);
   return true;
+}
+
+// The cook's "I used this instead" note on one ingredient; '' clears it.
+function setSubNote(householdId, recipeId, ingredientId, note) {
+  const text = String(note || '').trim().slice(0, 200) || null;
+  const r = db.prepare('UPDATE recipe_ingredients SET sub_note = ? WHERE id = ? AND recipe_id = ? AND household_id = ?')
+    .run(text, ingredientId, recipeId, requireHousehold(householdId));
+  return r.changes > 0;
 }
 
 function linkIngredient(householdId, recipeId, ingredientId, itemKey) {
@@ -466,6 +476,7 @@ function check(householdId, recipe, factor = 1, now = new Date()) {
 }
 
 module.exports = {
+  setSubNote,
   clean, createRecipe, replaceRecipe, deleteRecipe, listRecipes, getRecipe, linkIngredient, acceptProduct,
   scaleFactor, scaled, check, daysUntil, productKey, activeItems,
 };

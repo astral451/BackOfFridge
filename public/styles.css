@@ -1350,3 +1350,15 @@ html { scroll-behavior: smooth; }
 .help-stepbtn span { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
 .help-stepbtn b { display: block; font-size: 1rem; color: var(--text); margin-bottom: 1px; }
 .help-stepbtn:active { background: var(--surface-2); }
+
+/* Cook-time substitution note on the recipe page. */
+.sub-line { margin: 2px 0 0; display: flex; gap: 6px; align-items: center; }
+.sub-btn { background: none; border: 0; padding: 2px 0; color: var(--muted); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted; }
+.sub-btn.has-note { color: inherit; font-style: italic; }
+.sub-input { flex: 1; min-width: 0; }
+/* Simplified recipe form: one line per ingredient. */
+.ing-simple { display: grid; grid-template-columns: 5.5em 6.5em 1fr auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ing-simple .ing-prep { grid-column: 1 / -1; }
+.import-box { margin: 0 0 12px; }
+.import-box textarea { width: 100%; }
+@media (max-width: 480px) { .ing-simple { grid-template-columns: 4.5em 5.5em 1fr auto; } }

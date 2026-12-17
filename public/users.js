@@ -65,6 +65,16 @@
     return [btn, select];
   }
 
+
+  // Resets someone's password and shows the new one once. The prompt makes
+  // it easy to select and copy.
+  function resetPassword(u) {
+    if (!confirm('Reset the password for ' + u.username + '?\n\nTheir old password stops working and they are logged out everywhere. You will be shown the new one once.')) return;
+    apiFetch('/admin/users/' + u.id + '/reset-password', { method: 'POST' }).then(function (r) {
+      window.prompt('New password for ' + r.username + ' (shown only once; copy it now):', r.password);
+    }).catch(fail);
+  }
+
   var LEFT_NOTE = ' Its invite code is replaced so they can\'t use it to rejoin; everyone else in it stays logged in and unaffected.';
 
   function post(path, body) {
@@ -107,6 +117,8 @@
         post('/admin/users/' + u.id + '/approve', { householdId: h.id });
       }));
     }
+
+    if (!u.isAdmin) out.push(button('Reset password', function () { resetPassword(u); }));
 
     if (u.status === 'rejected') {
       out.push(button('Unblock', function () {

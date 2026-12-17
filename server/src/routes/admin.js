@@ -4,6 +4,7 @@
 // system-wide and has no household of its own, so none of this touches
 // items, locations or tags.
 
+const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const auth = require('../auth');
@@ -208,6 +209,21 @@ router.post('/users/:id/reject', (req, res) => {
   auth.destroyUserSessions(user.id);
   log(`REJECTED "${user.username}" by admin ${req.username}`);
   res.status(204).end();
+});
+
+// POST /api/admin/users/:id/reset-password - sets a new generated password
+// and returns it once (it isn't stored anywhere readable). Logs the account
+// out everywhere. Same as `scripts/admin.js reset-password`, which stays the
+// way to do this for admin accounts: they can't be reset from here.
+router.post('/users/:id/reset-password', (req, res) => {
+  const user = db.prepare('SELECT id, username, is_admin AS isAdmin FROM users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: 'no account like that' });
+  if (user.isAdmin) return res.status(400).json({ error: 'admin accounts are managed from the server command line' });
+  const password = crypto.randomBytes(15).toString('base64url');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(password), user.id);
+  auth.destroyUserSessions(user.id);
+  log(`PASSWORD RESET for "${user.username}" by admin ${req.username}; logged out everywhere`);
+  res.json({ username: user.username, password });
 });
 
 module.exports = router;
