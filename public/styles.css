@@ -1357,8 +1357,13 @@ html { scroll-behavior: smooth; }
 .sub-btn.has-note { color: inherit; font-style: italic; }
 .sub-input { flex: 1; min-width: 0; }
 /* Simplified recipe form: one line per ingredient. */
-.ing-simple { display: grid; grid-template-columns: 5.5em 6.5em 1fr auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
-.ing-simple .ing-prep { grid-column: 1 / -1; }
+.ing-simple { display: grid; grid-template-columns: 5em 7em 1fr auto; grid-template-areas: "name name name name" "amt unit . del" "prep prep prep prep"; gap: 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.ing-simple .ing-name { grid-area: name; }
+.ing-simple .ing-amt { grid-area: amt; }
+.ing-simple .ing-unit { grid-area: unit; }
+.ing-simple .row-icon-btn { grid-area: del; }
+.ing-simple .ing-prep { grid-area: prep; }
+/* One size down (16px -> 15px) so more of a name fits. iOS zooms the page when a field under 16px is focused. */
+.recipe-form .ing-simple input[type=text] { font-size: 15px; }
 .import-box { margin: 0 0 12px; }
 .import-box textarea { width: 100%; }
-@media (max-width: 480px) { .ing-simple { grid-template-columns: 4.5em 5.5em 1fr auto; } }
