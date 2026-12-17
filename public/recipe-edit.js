@@ -103,7 +103,7 @@
       } else {
         r = window.recipeText.parse(text);
         if (!r.title) throw new Error('couldn\u2019t find a title');
-        load({ title: r.title, servings: r.servings, source: r.source, steps: r.steps, ingredients: r.ingredients,
+        load({ title: r.title, servings: r.servings, source: r.source, steps: r.steps, ingredients: r.ingredients, equipment: r.equipment,
           notes: r.notes ? { notes: r.notes } : {} }, true);
       }
       var bits = [r.ingredients.length + ' ingredients'];

@@ -37,3 +37,26 @@ test('ingredient lines: fractions, "and", units, metric notes, plain lines', () 
   assert.strictEqual(p('½ cup milk').qty_min, 0.5);
   assert.strictEqual(p('two eggs').qty_min, 2);
 });
+
+const turkey = rt.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'recipes', 'roasted-turkey-breast.txt'), 'utf8'));
+
+test('pasted turkey: header details are read, not dumped into the notes', () => {
+  assert.strictEqual(turkey.title, 'Garlic Butter Boneless Turkey Breast');
+  assert.strictEqual(turkey.source, 'Julia Mueller');
+  assert.deepStrictEqual(turkey.equipment, ['Roasting Pan']);
+  assert.strictEqual(turkey.steps.length, 7);
+  assert.ok(!/minutes\nmins|Keyword|Author/.test(turkey.notes));
+  assert.ok(/2-pound roast, use 4 tablespoons/.test(turkey.notes));
+});
+
+test('pasted turkey: ranges, bracketed sizes and prep words match the hand-built version', () => {
+  const by = (n) => turkey.ingredients.find((g) => g.name === n);
+  const meat = by('boneless turkey breast');
+  assert.deepStrictEqual([meat.qty_min, meat.qty_max, meat.unit, meat.prep], [2, 3, 'lb', 'skin on']);
+  const butter = by('unsalted butter');
+  assert.deepStrictEqual([butter.qty_min, butter.qty_max, butter.unit, butter.prep], [4, 6, 'tbsp', 'softened']);
+  const garlic = by('garlic');
+  assert.deepStrictEqual([garlic.qty_min, garlic.unit], [3, 'clove']);
+  assert.strictEqual(by('sea salt').qty_min, 2);
+  assert.strictEqual(turkey.ingredients.length, 7);
+});

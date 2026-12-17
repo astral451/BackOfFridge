@@ -17,6 +17,10 @@
   var JUNK = /^(\d(\.\d)?\s*stars?|\d(\.\d)?\s+from\s+[\d,]+\s+(reviews?|ratings?)|[\d,]+\s+(reviews?|ratings?)|print( recipe)?|save( recipe)?|jump to recipe|pin( it)?|rate( this)?( recipe)?|share|advertisement)$/i;
   var ING_HEAD = /^(ingredients?|what you.?ll need|you.?ll need)\s*:?$/i;
   var STEP_HEAD = /^(instructions?|directions?|steps?|method|preparation|procedure)\s*:?$/i;
+  var EQUIP_HEAD = /^(equipment|tools|you.?ll need these)\s*:?$/i;
+  var TIME_BIT = /^(prep time|cook time|total time|(\d+\s*)?(minutes?|mins?|hours?|hrs?)(\s*\d+)?|\d+)$/i;
+  var PREP_WORDS = /^(softened|minced|chopped|diced|sliced|melted|grated|crushed|peeled|divided|beaten|shredded|cubed|drained|rinsed|toasted|sifted|room temperature)$/i;
+  var SIZES = /^(large|medium|small|big)$/i;
   var NOTE_HEAD = /^(notes?|recipe notes?|tips?|cook'?s notes?)\s*:?$/i;
   var BULLET = /^[\s\u2022\u00b7\u25aa\u25cf*\-\u2013\u2014]+/;
 
@@ -52,10 +56,18 @@
     var prep = [];
     if (out.qty_min != null) {
       // "(250g)" straight after the amount or unit is a metric equivalent: kept as a note.
+      var size = rest.match(/^(large|medium|small|big)\s+([A-Za-z]+)\b/i);
+      if (size && UNIT_WORDS[size[2].toLowerCase()] && size[2].toLowerCase() !== 'c') { prep.push(size[1].toLowerCase()); rest = rest.slice(size[1].length).replace(/^\s+/, ''); }
       var u = rest.match(/^([A-Za-z]+)\.?\s*/);
       if (u && UNIT_WORDS[u[1].toLowerCase()]) {
         out.unit = UNIT_WORDS[u[1].toLowerCase()];
         rest = rest.slice(u[0].length).replace(/^of\s+/i, '');
+      }
+      // "1 (2 to 3-pound) turkey breast": the size in brackets is the real amount.
+      var sz = out.qty_min === 1 && !out.unit && rest.match(new RegExp('^\\(\\s*(' + NUM + ')(?:\\s*(?:-|\\u2013|to)\\s*(' + NUM + '))?[\\s-]*([A-Za-z]+)\\s*\\)\\s*', 'i'));
+      if (sz && UNIT_WORDS[sz[3].toLowerCase()]) {
+        out.qty_min = num(sz[1]); out.qty_max = sz[2] ? num(sz[2]) : out.qty_min; out.unit = UNIT_WORDS[sz[3].toLowerCase()];
+        rest = rest.slice(sz[0].length);
       }
       var p = rest.match(/^\(([^)]*\d[^)]*)\)\s*/);
       if (p) { prep.push(p[1].trim()); rest = rest.slice(p[0].length); }
@@ -64,6 +76,8 @@
     if (tail) { prep.push(tail[1].trim()); rest = rest.slice(0, tail.index); }
     var comma = rest.indexOf(',');
     if (comma > 0) { prep.push(rest.slice(comma + 1).trim()); rest = rest.slice(0, comma); }
+    var last = rest.match(/^(.+\S)\s+(\S+)$/); // "garlic minced": a trailing prep word
+    if (last && PREP_WORDS.test(last[2])) { prep.push(last[2]); rest = last[1]; }
     rest = rest.replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '');
     if (rest) out.name = rest;
     else if (out.qty_min == null) out.name = text;
@@ -74,7 +88,7 @@
   function parse(raw) {
     var lines = String(raw || '').replace(/\r/g, '').split('\n').map(function (l) { return l.replace(/\u00a0/g, ' '); });
     var trimmed = lines.map(function (l) { return l.trim(); });
-    var out = { title: '', servings: null, source: '', notes: '', ingredients: [], steps: [] };
+    var out = { title: '', servings: null, source: '', notes: '', equipment: [], ingredients: [], steps: [] };
     var i = 0;
     while (i < trimmed.length && !trimmed[i]) i++;
     if (i < trimmed.length) out.title = trimmed[i++].replace(BULLET, '');
@@ -87,15 +101,17 @@
       var t = trimmed[i];
       if (ING_HEAD.test(t)) { flushStep(); mode = 'ing'; continue; }
       if (STEP_HEAD.test(t)) { flushStep(); mode = 'step'; continue; }
+      if (EQUIP_HEAD.test(t)) { flushStep(); mode = 'equip'; continue; }
       if (NOTE_HEAD.test(t)) { flushStep(); mode = 'note'; continue; }
       if (!t || JUNK.test(t.replace(BULLET, ''))) continue;
       if (mode === 'head') {
         var body = t.replace(BULLET, '');
         var sv = body.match(/(?:yield|serves|servings|makes)\s*:?\s*(?:serves|makes|about)?\s*(\d+(?:\.\d+)?)/i);
         if (sv && !out.servings) out.servings = parseFloat(sv[1]);
-        var au = body.match(/\bAuthor:\s*(.+?)(?=Prep Time|Cook Time|Total Time|Yield|Serves|$)/i);
-        if (au) out.source = au[1].trim();
-        if (/^(author|prep time|cook time|total time|yield|serves|servings|makes)\b/i.test(body)) continue;
+        var au = body.match(/Author:\s*(.+?)(?=Prep Time|Cook Time|Total Time|Yield|Serves|Servings|Calories|Keyword|Course|Cuisine|$)/i);
+        if (au && !out.source) out.source = au[1].trim();
+        // Time bits ("10", "minutes"), and the run-on "Course: ... Author: ..." line, are details we don't keep.
+        if (TIME_BIT.test(body) || /^(author|prep time|cook time|total time|yield|serves|servings|makes|course|cuisine|keyword|calories)\b/i.test(body)) continue;
         intro.push(body);
       } else if (mode === 'ing') {
         var item = t.replace(BULLET, '');
@@ -108,6 +124,8 @@
       } else if (mode === 'step') {
         var sm = t.match(/^(?:step\s*)?(\d+)\s*[.):]\s*(.*)$/i) || t.match(/^[\u2022\u00b7*\-]\s*(.*)$/);
         if (sm) { flushStep(); stepBuf = sm[sm.length - 1]; } else stepBuf = stepBuf ? stepBuf + ' ' + t : t;
+      } else if (mode === 'equip') {
+        out.equipment.push(t.replace(BULLET, ''));
       } else if (mode === 'note') {
         noteLines.push(t.replace(BULLET, ''));
       }
