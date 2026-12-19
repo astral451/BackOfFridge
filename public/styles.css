@@ -1355,7 +1355,8 @@ html { scroll-behavior: smooth; }
 .sub-line { margin: 2px 0 0; display: flex; gap: 6px; align-items: center; }
 .sub-btn { background: none; border: 0; padding: 2px 0; color: var(--muted); font-size: 0.82rem; cursor: pointer; text-decoration: underline dotted; }
 .sub-btn.has-note { color: inherit; font-style: italic; }
-.sub-input { flex: 1; min-width: 0; }
+.sub-wrap { flex: 1; min-width: 0; }
+.sub-input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 /* Simplified recipe form: one line per ingredient. */
 .ing-simple { display: grid; grid-template-columns: 5em 7em 1fr auto; grid-template-areas: "name name name name" "amt unit . del" "prep prep prep prep"; gap: 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .ing-simple .ing-name { grid-area: name; }

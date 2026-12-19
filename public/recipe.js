@@ -44,6 +44,41 @@
     return s;
   }
 
+  // Everything in stock, fetched once, for the "used something else" search.
+  var stockCache = null;
+  function loadStock() {
+    if (stockCache) return Promise.resolve(stockCache);
+    return rc.apiFetch('/items').then(function (items) {
+      var seen = {};
+      stockCache = items.filter(function (it) { return it.status === 'active'; }).filter(function (it) {
+        var k = String(it.name || '').toLowerCase();
+        return seen[k] ? false : (seen[k] = true);
+      }).sort(function (a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; });
+      return stockCache;
+    }).catch(function () { return []; });
+  }
+  function words(t) { return String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(function (w) { return w.length > 3 && w.slice(-1) === 's' ? w.slice(0, -1) : w; }); }
+  // Typed text: every typed word starts a word of the item's name. Nothing
+  // typed: items sharing a word with the ingredient (chocolate chips ->
+  // milk chocolate chips), best overlap first.
+  function suggestions(text, ingName, stock) {
+    var typed = words(text);
+    var want = words(ingName);
+    var out;
+    if (typed.length) {
+      out = stock.filter(function (it) {
+        var iw = words(it.name);
+        return typed.every(function (w) { return iw.some(function (x) { return x.indexOf(w) === 0; }); });
+      });
+    } else {
+      out = stock.map(function (it) {
+        var iw = words(it.name);
+        return { it: it, n: want.filter(function (w) { return iw.indexOf(w) >= 0; }).length };
+      }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.it; });
+    }
+    return out.slice(0, 8);
+  }
+
   // "Used something else?": an optional note added while prepping. Nothing
   // is asked for up front; tap to add one, tap the note to change it.
   function subLine(g) {
@@ -58,14 +93,35 @@
     }
     function edit() {
       wrap.textContent = '';
+      var holder = rc.el('div', 'name-wrap sub-wrap');
       var box = rc.el('input', 'sub-input');
       box.type = 'text';
       box.maxLength = 200;
+      box.autocomplete = 'off';
       box.value = g.sub_note || '';
-      box.placeholder = 'e.g. white wine (blank to clear)';
+      box.placeholder = 'Search your items, or type what you used';
       box.setAttribute('aria-label', 'What you used instead of ' + g.name);
+      var list = rc.el('ul', 'pick-list');
+      list.hidden = true;
+      holder.appendChild(box); holder.appendChild(list);
       var save = rc.el('button', 'small', 'Save');
       save.type = 'button';
+      function hide() { list.hidden = true; list.textContent = ''; }
+      function showList() {
+        loadStock().then(function (stock) {
+          var hits = suggestions(box.value, g.name, stock);
+          list.textContent = '';
+          if (!hits.length) { list.hidden = true; return; }
+          hits.forEach(function (it) {
+            var li = rc.el('li', 'pick');
+            li.appendChild(rc.el('strong', null, it.name));
+            if (it.location) li.appendChild(rc.el('span', 'muted', ' \u2014 ' + it.location));
+            li.addEventListener('pointerdown', function (e) { e.preventDefault(); box.value = it.name; hide(); });
+            list.appendChild(li);
+          });
+          list.hidden = false;
+        });
+      }
       function done() {
         var note = box.value.trim();
         rc.apiFetch('/recipes/' + encodeURIComponent(recipe.id) + '/ingredients/' + g.id + '/sub',
@@ -74,8 +130,11 @@
           .catch(function (ex) { alert(ex.message); });
       }
       save.addEventListener('click', done);
+      box.addEventListener('input', showList);
+      box.addEventListener('focus', showList);
+      box.addEventListener('blur', function () { setTimeout(hide, 150); });
       box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') show(); });
-      wrap.appendChild(box); wrap.appendChild(save);
+      wrap.appendChild(holder); wrap.appendChild(save);
       box.focus();
     }
     show();
