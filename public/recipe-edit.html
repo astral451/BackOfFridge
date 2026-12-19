@@ -37,6 +37,14 @@
         <label>Source <input id="rSource" type="text" autocomplete="off" placeholder="Mom, a website..."></label>
       </div>
 
+      <div class="photo-edit">
+        <img id="photoPreview" class="recipe-photo" alt="" hidden>
+        <div class="photo-btns">
+          <label class="recipe-btn photo-pick">Add a photo <input id="photoFile" type="file" accept="image/*" hidden></label>
+          <button type="button" id="photoRemove" class="small" hidden>Remove photo</button>
+        </div>
+      </div>
+
       <h3>Ingredients</h3>
       <p class="section-hint">Amount, unit, name. Amounts can be "1 1/2" or "4 to 6"; leave it blank for "to taste". Swapped something while cooking? Note it on the recipe page.</p>
       <div id="ingRows"></div>

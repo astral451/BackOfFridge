@@ -340,3 +340,29 @@ test('a substitution note is added while cooking, survives an edit, and stays in
   const cleared = await call('POST', `/api/recipes/${made.id}/ingredients/${edited.ingredients[0].id}/sub`, { note: '' });
   assert.strictEqual(cleared.body.sub_note, null);
 });
+
+// A 1x1 PNG.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const putImage = (id, body, type = 'image/png', headers = {}) => fetch(`${base}/api/recipes/${id}/image`, { method: 'PUT', headers: { 'Content-Type': type, ...headers }, body });
+
+test('a recipe photo is stored, shown to its household only, checked by content, and goes with the recipe', async () => {
+  const made = (await call('POST', '/api/recipes', { ...CABBAGE, title: 'Photo recipe' })).body;
+  assert.strictEqual(made.has_image, false);
+  assert.strictEqual((await fetch(`${base}/api/recipes/${made.id}/image`)).status, 404);
+  assert.strictEqual((await putImage(made.id, Buffer.from('not a picture at all'))).status, 400);
+  assert.strictEqual((await putImage(made.id, PNG, 'image/png', { 'x-test-household': '2' })).status, 404);
+  assert.strictEqual((await putImage(made.id, PNG)).status, 200);
+  const got = await fetch(`${base}/api/recipes/${made.id}/image`);
+  assert.strictEqual(got.headers.get('content-type'), 'image/png');
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(PNG));
+  assert.strictEqual((await fetch(`${base}/api/recipes/${made.id}/image`, { headers: { 'x-test-household': '2' } })).status, 404);
+  assert.strictEqual((await call('GET', `/api/recipes/${made.id}`)).body.has_image, true);
+  // Editing the recipe keeps its photo.
+  await call('PUT', `/api/recipes/${made.id}`, { ...CABBAGE, title: 'Photo recipe' });
+  assert.strictEqual((await call('GET', `/api/recipes/${made.id}`)).body.has_image, true);
+  assert.strictEqual((await call('DELETE', `/api/recipes/${made.id}/image`)).status, 204);
+  assert.strictEqual((await call('GET', `/api/recipes/${made.id}`)).body.has_image, false);
+  await putImage(made.id, PNG);
+  await call('DELETE', `/api/recipes/${made.id}`);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_images WHERE recipe_id = ?').get(made.id).n, 0);
+});

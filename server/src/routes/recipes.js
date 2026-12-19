@@ -24,6 +24,36 @@ router.post('/', requirePermission('items:write'), (req, res) => {
   res.status(201).json(r);
 });
 
+// The recipe's photo. The browser shrinks it before sending (about 1200px
+// wide), so this limit is generous. Type is checked from the bytes.
+const rawImage = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '6mb' });
+
+router.get('/:id/image', (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const img = recipes.getImage(req.householdId, r.id);
+  if (!img) return res.status(404).json({ error: 'No photo' });
+  res.set({ 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(img.data);
+});
+
+router.put('/:id/image', requirePermission('items:write'), rawImage, (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const mime = recipes.sniffImage(req.body);
+  if (!mime) return res.status(400).json({ error: 'That doesn\u2019t look like a photo (JPEG, PNG or WebP).' });
+  recipes.setImage(req.householdId, r.id, mime, req.body);
+  log(`RECIPE PHOTO "${r.title}" (${Math.round(req.body.length / 1024)} KB) by ${req.username} (household ${req.householdId})`);
+  res.json({ ok: true });
+});
+
+router.delete('/:id/image', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  recipes.deleteImage(req.householdId, r.id);
+  res.status(204).end();
+});
+
 // GET /api/recipes/:id?scale=2 | ?servings=4 - the recipe, amounts scaled.
 router.get('/:id', (req, res) => {
   const r = found(req, res);

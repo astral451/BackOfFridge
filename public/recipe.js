@@ -144,6 +144,9 @@
   function render() {
     document.getElementById('rTitle').textContent = recipe.title;
     document.title = 'BackOfFridge - ' + recipe.title;
+    var photo = document.getElementById('rPhoto');
+    photo.hidden = !recipe.has_image;
+    if (recipe.has_image) { photo.src = '/api/recipes/' + recipe.id + '/image?v=' + encodeURIComponent(recipe.image_version || ''); photo.alt = recipe.title; }
     document.getElementById('editLink').href = 'recipe-edit.html?id=' + recipe.id;
     var meta = [];
     if (recipe.servings) meta.push('serves ' + rc.fmt(recipe.servings) + (factor !== 1 ? ' (scaled \u00d7' + rc.fmt(factor) + ')' : ''));

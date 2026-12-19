@@ -143,7 +143,10 @@ function deleteRecipe(householdId, id) {
   requireHousehold(householdId);
   const tx = db.transaction(() => {
     const r = db.prepare('DELETE FROM recipes WHERE id = ? AND household_id = ?').run(id, householdId);
-    if (r.changes) db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
+    if (r.changes) {
+      db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
+      db.prepare('DELETE FROM recipe_images WHERE recipe_id = ?').run(id);
+    }
     return r.changes > 0;
   });
   return tx();
@@ -162,7 +165,9 @@ function getRecipe(householdId, id) {
   if (!r) return null;
   const ingredients = db.prepare('SELECT * FROM recipe_ingredients WHERE recipe_id = ? ORDER BY position').all(id)
     .map((g) => ({ ...g, always_have: !!g.always_have, brand_only: !!g.brand_only, alternatives: unjson(g.alternatives, []), sources: unjson(g.sources, []) }));
+  const img = db.prepare('SELECT updated_at FROM recipe_images WHERE recipe_id = ?').get(id);
   return {
+    has_image: !!img, image_version: img ? img.updated_at : null,
     id: r.id, title: r.title, servings: r.servings, servings_basis: r.servings_basis,
     equipment: unjson(r.equipment, []), steps: unjson(r.steps, []), notes: unjson(r.notes, {}),
     timing: unjson(r.timing, null), nutrition: unjson(r.nutrition, null),
@@ -189,6 +194,33 @@ function setSubNote(householdId, recipeId, ingredientId, note) {
   const r = db.prepare('UPDATE recipe_ingredients SET sub_note = ? WHERE id = ? AND recipe_id = ? AND household_id = ?')
     .run(text, ingredientId, recipeId, requireHousehold(householdId));
   return r.changes > 0;
+}
+
+// The recipe's photo: { mime, data } or null. One per recipe.
+const IMAGE_TYPES = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+// What the bytes really are, from their first few: a client's word isn't enough.
+function sniffImage(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return IMAGE_TYPES.jpeg;
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return IMAGE_TYPES.png;
+  if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return IMAGE_TYPES.webp;
+  return null;
+}
+function setImage(householdId, recipeId, mime, data) {
+  const own = db.prepare('SELECT id FROM recipes WHERE id = ? AND household_id = ?').get(recipeId, requireHousehold(householdId));
+  if (!own) return false;
+  db.prepare(`INSERT INTO recipe_images (recipe_id, household_id, mime, data) VALUES (?, ?, ?, ?)
+    ON CONFLICT(recipe_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = datetime('now')`)
+    .run(recipeId, householdId, mime, data);
+  return true;
+}
+function getImage(householdId, recipeId) {
+  return db.prepare('SELECT mime, data, updated_at FROM recipe_images WHERE recipe_id = ? AND household_id = ?')
+    .get(recipeId, requireHousehold(householdId)) || null;
+}
+function deleteImage(householdId, recipeId) {
+  return db.prepare('DELETE FROM recipe_images WHERE recipe_id = ? AND household_id = ?')
+    .run(recipeId, requireHousehold(householdId)).changes > 0;
 }
 
 function linkIngredient(householdId, recipeId, ingredientId, itemKey) {
@@ -476,7 +508,7 @@ function check(householdId, recipe, factor = 1, now = new Date()) {
 }
 
 module.exports = {
-  setSubNote,
+  setSubNote, sniffImage, setImage, getImage, deleteImage,
   clean, createRecipe, replaceRecipe, deleteRecipe, listRecipes, getRecipe, linkIngredient, acceptProduct,
   scaleFactor, scaled, check, daysUntil, productKey, activeItems,
 };
