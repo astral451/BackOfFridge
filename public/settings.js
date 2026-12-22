@@ -49,6 +49,13 @@
       if (!me || redirectIfNoHousehold(me)) return;
       document.getElementById('whoami').textContent = 'Signed in as ' + me.username;
       showHousehold(me);
+      if (me.passwordNotice) {
+        var review = document.getElementById('passwordReview');
+        review.textContent = 'Your password was set before the stronger rules. Please change it; from ' +
+          new Date(me.passwordNotice.deadline).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) +
+          ' a new password will be required.';
+        review.classList.remove('hidden');
+      }
     });
   }
 
@@ -175,8 +182,15 @@
     }).then(function () {
       closePasswordForm();
       pwMsg.textContent = 'Password changed. Your other devices have been logged out.';
+      document.getElementById('passwordReview').classList.add('hidden');
     }).catch(function (err) { alert(err.message); });
   });
+
+  fetch('/api/auth/password-policy').then(function (r) { return r.json(); }).then(function (policy) {
+    Array.prototype.forEach.call(document.querySelectorAll('.password-hint'), function (el) {
+      el.textContent = policy.hint;
+    });
+  }).catch(function () {});
 
   renderActiveChip(currentTheme());
   loadWhoAmI();

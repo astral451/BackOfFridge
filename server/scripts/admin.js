@@ -7,7 +7,7 @@
 //   node scripts/admin.js grant <username>           make an existing login an admin
 //   node scripts/admin.js revoke <username>          remove admin from a login
 //   node scripts/admin.js reset-password <username>  new password for any login
-//   node scripts/admin.js list                       admins, and pending accounts
+//   node scripts/admin.js list                       admins (with password status), and pending accounts
 //
 // With Docker: docker compose exec backoffridge node scripts/admin.js <command> ...
 //
@@ -61,7 +61,7 @@ switch (command) {
     }
     const password = generatePassword();
     db.prepare(`
-      INSERT INTO users (username, password_hash, household_id, status, is_admin) VALUES (?, ?, NULL, 'active', 1)
+      INSERT INTO users (username, password_hash, household_id, status, is_admin, password_ok) VALUES (?, ?, NULL, 'active', 1, 1)
     `).run(username, auth.hashPassword(password));
     console.log(`Created admin login "${username}". It has no household: it can only use the admin page.`);
     printPassword(username, password);
@@ -104,6 +104,7 @@ switch (command) {
     const user = findUser(username);
     const password = generatePassword();
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(password), user.id);
+    auth.markPasswordOk(user.id);
     auth.destroyUserSessions(user.id);
     console.log(`New password set for "${username}"; it has been logged out everywhere.`);
     printPassword(username, password);
@@ -112,13 +113,16 @@ switch (command) {
 
   case 'list': {
     const admins = db.prepare(`
-      SELECT u.username, u.household_id AS householdId, h.name AS householdName
+      SELECT u.username, u.household_id AS householdId, h.name AS householdName, u.password_ok AS passwordOk
       FROM users u LEFT JOIN households h ON h.id = u.household_id
       WHERE u.is_admin = 1 ORDER BY u.username
     `).all();
     console.log(admins.length ? 'Admins:' : 'No admins yet. Create one with: node scripts/admin.js create <username>');
     for (const a of admins) {
-      console.log(`  ${a.username}${a.householdId ? `  (also a member of household ${a.householdId} "${a.householdName}")` : ''}`);
+      const pw = a.passwordOk === 1 ? 'password meets the rules'
+        : a.passwordOk === 0 ? 'PASSWORD IS WEAK: must be changed at next login'
+          : 'password not checked yet (checked at next login)';
+      console.log(`  ${a.username}${a.householdId ? `  (also a member of household ${a.householdId} "${a.householdName}")` : ''}  [${pw}]`);
     }
     const pending = db.prepare("SELECT username, created_at AS createdAt FROM users WHERE status = 'pending' ORDER BY created_at").all();
     if (pending.length) {

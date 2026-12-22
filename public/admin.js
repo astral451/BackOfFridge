@@ -224,6 +224,62 @@
     return row;
   }
 
+  function minutesText(seconds) {
+    var m = Math.ceil(seconds / 60);
+    return m <= 1 ? 'under a minute' : m + ' minutes';
+  }
+
+  function scopeText(item) {
+    var who = item.scope.indexOf('login') === 0 ? (item.scope === 'login_ip' ? 'logins to any username' : 'logins as "' + item.label + '"')
+      : item.scope === 'code_ip' ? 'invite codes'
+      : item.scope === 'password_user' ? 'password changes for "' + item.label + '"'
+      : item.scope === 'signup_made' ? 'new accounts'
+      : 'signups';
+    return who + ' from ' + item.ip;
+  }
+
+  function renderSecurity(sec) {
+    var locked = document.getElementById('lockedList');
+    locked.textContent = '';
+    document.getElementById('lockCount').textContent = sec.locked.length ? '(' + sec.locked.length + ' paused)' : '';
+    if (!sec.locked.length) locked.appendChild(el('p', 'settings-desc', 'Nobody is paused right now.'));
+    sec.locked.forEach(function (l) {
+      var row = el('div', 'manage-row');
+      row.appendChild(el('span', null, scopeText(l) + ': paused for ' + minutesText(l.retryAfter) + ' more'));
+      row.appendChild(button('Unlock', function () {
+        apiFetch('/admin/security/unlock', { method: 'POST', body: JSON.stringify({ key: l.key }) })
+          .then(refreshSecurity).catch(fail);
+      }));
+      locked.appendChild(row);
+    });
+
+    var watching = document.getElementById('watchingList');
+    watching.textContent = '';
+    if (!sec.watching.length) watching.appendChild(el('p', 'settings-desc', 'None.'));
+    sec.watching.forEach(function (w) {
+      watching.appendChild(el('p', 'settings-desc', scopeText(w) + ': ' + w.fails + ' failed so far (last ' + new Date(w.lastAttempt).toLocaleTimeString() + ')'));
+    });
+
+    var pw = document.getElementById('passwordList');
+    pw.textContent = '';
+    var labels = {
+      ok: 'meets the rules',
+      review: 'old password, asked to change by ',
+      required: 'old password, must change at next login',
+      unchecked: 'not checked yet (hasn\'t logged in since the rules changed)'
+    };
+    sec.passwords.forEach(function (p) {
+      var text = p.username + (p.isAdmin ? ' (admin)' : '') + ': ' + labels[p.state];
+      if (p.state === 'review' && p.deadline) text += new Date(p.deadline).toLocaleDateString();
+      var line = el('p', p.state === 'required' ? 'settings-desc auth-error' : 'settings-desc', text);
+      pw.appendChild(line);
+    });
+  }
+
+  function refreshSecurity() {
+    return apiFetch('/admin/security').then(renderSecurity);
+  }
+
   function ago(seconds) {
     if (seconds < 60) return seconds + ' s ago';
     var minutes = Math.round(seconds / 60);
@@ -260,7 +316,7 @@
       renderPending(results[0]);
       renderCodes(results[1]);
       return apiFetch('/admin/activity');
-    }).then(renderActivity).catch(fail);
+    }).then(renderActivity).then(refreshSecurity).catch(fail);
   }
 
   document.getElementById('logoutBtn').addEventListener('click', function () {

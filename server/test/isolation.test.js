@@ -82,19 +82,19 @@ before(async () => {
   // Two households, each started with an admin-issued code.
   for (const [who, name, household] of [[alice, 'alice', 'Alpha'], [bob, 'bob', 'Bravo']]) {
     const code = (await admin.post('/api/admin/codes', { note: name })).body.code;
-    const res = await who.post('/api/auth/signup', { username: name, password: 'password1', code, householdName: household });
+    const res = await who.post('/api/auth/signup', { username: name, password: 'blue heron lamp 7', code, householdName: household });
     assert.strictEqual(res.status, 201, JSON.stringify(res.body));
     households[household] = res.body.household.id;
   }
 
   // Amy joins Alpha using Alpha's invite code, as shown on Alice's Settings page.
   const aliceHousehold = await alice.get('/api/household');
-  const joined = await amy.post('/api/auth/signup', { username: 'amy', password: 'password1', code: aliceHousehold.body.inviteCode });
+  const joined = await amy.post('/api/auth/signup', { username: 'amy', password: 'blue heron lamp 7', code: aliceHousehold.body.inviteCode });
   assert.strictEqual(joined.status, 201);
   assert.strictEqual(joined.body.household.id, households.Alpha);
 
   // No code: pending.
-  assert.strictEqual((await pending.post('/api/auth/signup', { username: 'stranger', password: 'password1' })).status, 201);
+  assert.strictEqual((await pending.post('/api/auth/signup', { username: 'stranger', password: 'blue heron lamp 7' })).status, 201);
 
   // Overlapping names in both households.
   for (const [who, key] of [[alice, 'A'], [bob, 'B']]) {
@@ -350,8 +350,8 @@ test('members rename their own household, and only their own', async () => {
 
 test('a new-household code works once', async () => {
   const code = (await admin.post('/api/admin/codes', {})).body.code;
-  assert.strictEqual((await client().post('/api/auth/signup', { username: 'c1', password: 'password1', code, householdName: 'Charlie' })).status, 201);
-  const again = await client().post('/api/auth/signup', { username: 'c2', password: 'password1', code, householdName: 'Charlie 2' });
+  assert.strictEqual((await client().post('/api/auth/signup', { username: 'c1', password: 'blue heron lamp 7', code, householdName: 'Charlie' })).status, 201);
+  const again = await client().post('/api/auth/signup', { username: 'c2', password: 'blue heron lamp 7', code, householdName: 'Charlie 2' });
   assert.strictEqual(again.status, 400);
   assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'c2'").get().n, 0);
 });
@@ -366,11 +366,11 @@ test('approval lets a pending account in, to exactly one household', async () =>
 
 test('a rejected account cannot log in', async () => {
   const late = client();
-  await late.post('/api/auth/signup', { username: 'late', password: 'password1' });
+  await late.post('/api/auth/signup', { username: 'late', password: 'blue heron lamp 7' });
   const id = db.prepare("SELECT id FROM users WHERE username = 'late'").get().id;
   assert.strictEqual((await admin.post(`/api/admin/users/${id}/reject`)).status, 204);
   assert.strictEqual((await late.get('/api/items')).status, 401, 'existing session ended');
-  assert.strictEqual((await late.post('/api/auth/login', { username: 'late', password: 'password1' })).status, 403);
+  assert.strictEqual((await late.post('/api/auth/login', { username: 'late', password: 'blue heron lamp 7' })).status, 403);
 });
 
 test('admin grant and revoke from the command line take effect immediately', async () => {
@@ -388,7 +388,7 @@ test('the admin can move a member to another household', async () => {
   const c1 = charlie.members.find((m) => m.username === 'c1');
 
   const c1Client = client();
-  await c1Client.post('/api/auth/login', { username: 'c1', password: 'password1' });
+  await c1Client.post('/api/auth/login', { username: 'c1', password: 'blue heron lamp 7' });
 
   const moved = await admin.post(`/api/admin/users/${c1.id}/move`, { householdId: households.Bravo });
   assert.strictEqual(moved.status, 200);
@@ -409,7 +409,7 @@ test('the admin can remove a member, who goes back to waiting for approval', asy
   const bravo = list.find((h) => h.id === households.Bravo);
   const c1 = bravo.members.find((m) => m.username === 'c1');
   const c1Client = client();
-  await c1Client.post('/api/auth/login', { username: 'c1', password: 'password1' });
+  await c1Client.post('/api/auth/login', { username: 'c1', password: 'blue heron lamp 7' });
 
   assert.strictEqual((await admin.post(`/api/admin/users/${c1.id}/remove`)).status, 204);
   const items = await c1Client.get('/api/items');
@@ -452,13 +452,13 @@ test('blocking a member ends their access and replaces their household code; unb
 
   assert.strictEqual((await admin.post(`/api/admin/users/${amyId}/block`)).status, 204);
   assert.strictEqual((await amy.get('/api/items')).status, 401, 'logged out everywhere');
-  assert.strictEqual((await amy.post('/api/auth/login', { username: 'amy', password: 'password1' })).status, 403);
+  assert.strictEqual((await amy.post('/api/auth/login', { username: 'amy', password: 'blue heron lamp 7' })).status, 403);
   assert.notStrictEqual((await alice.get('/api/household')).body.inviteCode, codeBefore);
   assert.ok(!(await alice.get('/api/household')).body.members.includes('amy'));
   assert.strictEqual((await admin.post(`/api/admin/users/${amyId}/block`)).status, 400, 'already blocked');
 
   assert.strictEqual((await admin.post(`/api/admin/users/${amyId}/unblock`)).status, 204);
-  assert.strictEqual((await amy.post('/api/auth/login', { username: 'amy', password: 'password1' })).status, 200);
+  assert.strictEqual((await amy.post('/api/auth/login', { username: 'amy', password: 'blue heron lamp 7' })).status, 200);
   assert.strictEqual((await amy.get('/api/items')).body.reason, 'pending');
   assert.ok((await admin.get('/api/admin/pending')).body.some((u) => u.username === 'amy'));
   assert.strictEqual((await admin.post(`/api/admin/users/${amyId}/unblock`)).status, 404, 'not blocked any more');

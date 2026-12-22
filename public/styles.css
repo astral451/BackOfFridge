@@ -1362,3 +1362,6 @@ html { scroll-behavior: smooth; }
 .import-box { margin: 0 0 12px; }
 .import-box textarea { width: 100%; }
 @media (max-width: 480px) { .ing-simple { grid-template-columns: 4.5em 5.5em 1fr auto; } }
+
+/* Admin page: sub-headings inside the Security section */
+.security-sub { font-size: 0.9rem; margin: 14px 0 6px; }

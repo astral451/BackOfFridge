@@ -11,6 +11,7 @@ const auth = require('../auth');
 const households = require('../households');
 const { log } = require('../logger');
 const activity = require('../activity');
+const throttle = require('../throttle');
 
 const router = express.Router();
 
@@ -34,6 +35,40 @@ router.get('/summary', (req, res) => {
 // moment to update. Same data as scripts/activity.js.
 router.get('/activity', (req, res) => {
   res.json(activity.summary());
+});
+
+// --- Security ------------------------------------------------------------
+
+// GET /api/admin/security - what the login timer is holding, and whose
+// password still predates the stronger rules.
+//   locked:   paused right now (with the time left), each can be unlocked
+//   watching: have recent failed attempts but aren't paused yet
+//   passwords: one row per login: 'ok', 'review' (weak, inside its 30-day
+//              grace period), 'required' (weak, past it: must change at next
+//              login) or 'unchecked' (hasn't logged in since the rules changed)
+router.get('/security', (req, res) => {
+  const users = db.prepare(`
+    SELECT username, is_admin AS isAdmin, status, password_ok AS passwordOk,
+      password_review_deadline AS deadline FROM users
+    WHERE status != 'rejected' ORDER BY is_admin DESC, username
+  `).all();
+  const now = Date.now();
+  const passwords = users.map((u) => {
+    let state = 'unchecked';
+    if (u.passwordOk === 1) state = 'ok';
+    else if (u.passwordOk === 0) state = u.deadline && Date.parse(u.deadline) <= now ? 'required' : 'review';
+    return { username: u.username, isAdmin: u.isAdmin === 1, state, deadline: u.passwordOk === 0 ? u.deadline : null };
+  });
+  res.json({ ...throttle.listActive(), passwords });
+});
+
+// POST /api/admin/security/unlock - body: { key }. Lifts one pause, for
+// example a family member who locked themselves out.
+router.post('/security/unlock', (req, res) => {
+  const key = String(req.body.key || '');
+  if (!throttle.unlock(key)) return res.status(404).json({ error: 'that lockout has already cleared' });
+  log(`UNLOCKED "${key}" by admin ${req.username}`);
+  res.status(204).end();
 });
 
 // --- Households ----------------------------------------------------------
@@ -221,6 +256,7 @@ router.post('/users/:id/reset-password', (req, res) => {
   if (user.isAdmin) return res.status(400).json({ error: 'admin accounts are managed from the server command line' });
   const password = crypto.randomBytes(15).toString('base64url');
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(password), user.id);
+  auth.markPasswordOk(user.id);
   auth.destroyUserSessions(user.id);
   log(`PASSWORD RESET for "${user.username}" by admin ${req.username}; logged out everywhere`);
   res.json({ username: user.username, password });

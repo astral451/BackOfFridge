@@ -300,6 +300,58 @@ pending accounts).
 Data from before households existed was moved into household #1, "Household
 1"; any member can rename it from Settings.
 
+### Passwords, the login timer and locking the front door
+
+**Password rules** (`server/src/passwordPolicy.js`, one place): at least 10
+characters, at most 72 (bcrypt ignores anything past 72 bytes). Spaces, dashes,
+underscores, symbols, accents and emoji are all allowed, and **no special
+characters or digits are required**: length is what makes a password hard to
+guess, and composition rules mostly produce `Password1!`. A few random words
+with spaces is a good password. Refused: common passwords (including
+look-alikes like `p@ssw0rd!!`), keyboard or alphabet runs, all digits, a
+password containing the username, too little variety, and leading or trailing
+spaces. The hint text shown beside every password box comes from the server
+(`GET /api/auth/password-policy`).
+
+**Login timer** (`server/src/throttle.js`, counters in the `auth_throttle`
+table so a restart doesn't reset them):
+
+| What | Limit | Pause |
+|---|---|---|
+| Wrong password, one username from one address | 5 in 15 min | 15 min |
+| Wrong password, any usernames from one address | 20 in 15 min | 15 min |
+| Wrong invite codes (live check and signup) | 10 in 15 min | 15 min |
+| Refused signups | 10 in 15 min | 15 min |
+| Accounts created from one address | 15 per hour | 1 hour |
+| Wrong "current password" when changing it | 5 in 15 min | 15 min |
+
+A repeat pause within a day doubles (15, 30, then 60 minutes, the cap). While
+paused, even the correct password is refused, so a script can't tell when it
+guessed right. A successful login clears that username's count. After the 3rd
+wrong password the login page says how many tries are left. A coarse backstop
+caps any one address at 600 API requests a minute (`API_RATE_LIMIT_PER_MIN`).
+The admin page's Security section lists who is paused and has an Unlock button.
+
+**Which address?** Behind the Cloudflare Tunnel every request comes from the
+tunnel container, so the visitor's address is read from `CF-Connecting-IP`,
+believed only when the request itself came from a private address (the tunnel
+or home wifi). Don't publish port 3000 directly to the internet.
+
+**Existing accounts** are moved over without locking anyone out. At each
+person's next login the password they just typed is checked against the new
+rules. If it fails, they see a message offering to change it now (or "Not
+now"), and a 30-day clock starts, once. After it, the app returns 401 with
+`reason: password_change_required` until they set a new password, which the
+login page asks for. An **admin** account with a weak password has no grace
+period. `node scripts/admin.js list` shows each admin's password status, and
+the admin page shows everyone's: ok, asked to change by a date, must change,
+or not checked yet.
+
+**Still to do outside the code** (Cloudflare dashboard, no deploy needed):
+put Cloudflare Access (email one-time PIN) in front of the whole hostname, and
+add a WAF rate-limiting rule on `/api/auth/*`. The in-app timer is the second
+layer; these stop the traffic before it reaches the server.
+
 ### Barcode scanning
 
 The camera button (bottom bar, or **Scan** in the purchase form) opens the phone's

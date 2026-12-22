@@ -42,18 +42,18 @@ function change(body, c) {
 }
 
 test('needs a login, the right current password and a long enough new one', async () => {
-  assert.strictEqual((await change({ currentPassword: 'oldpassword', newPassword: 'newpassword' })).status, 401);
-  assert.strictEqual((await change({ currentPassword: 'wrong', newPassword: 'newpassword' }, cookie)).status, 400);
+  assert.strictEqual((await change({ currentPassword: 'oldpassword', newPassword: 'green kettle sings' })).status, 401);
+  assert.strictEqual((await change({ currentPassword: 'wrong', newPassword: 'green kettle sings' }, cookie)).status, 400);
   assert.strictEqual((await change({ currentPassword: 'oldpassword', newPassword: 'abc' }, cookie)).status, 400);
   const hash = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId).password_hash;
   assert.ok(auth.verifyPassword('oldpassword', hash));
 });
 
 test('changing it keeps this session, drops the others, and the new password works', async () => {
-  const res = await change({ currentPassword: 'oldpassword', newPassword: 'newpassword' }, cookie);
+  const res = await change({ currentPassword: 'oldpassword', newPassword: 'green kettle sings' }, cookie);
   assert.strictEqual(res.status, 204);
   const hash = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId).password_hash;
-  assert.ok(auth.verifyPassword('newpassword', hash));
+  assert.ok(auth.verifyPassword('green kettle sings', hash));
   assert.ok(!auth.verifyPassword('oldpassword', hash));
   const newCookie = res.headers.get('set-cookie').split(';')[0];
   assert.strictEqual((await fetch(base + '/api/items', { headers: { Cookie: newCookie } })).status, 200);

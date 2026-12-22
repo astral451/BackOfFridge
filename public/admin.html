@@ -33,6 +33,17 @@
     </section>
 
     <section class="settings-section">
+      <h2>Security <span id="lockCount" class="stats"></span></h2>
+      <p class="settings-desc">Five wrong passwords for one username from one address pause it for 15 minutes (30, then 60 if it keeps happening). Wrong invite codes and refused signups are paused the same way. Unlock someone here if they locked themselves out.</p>
+      <div id="lockedList"></div>
+      <h3 class="security-sub">Recent failed attempts</h3>
+      <div id="watchingList"></div>
+      <h3 class="security-sub">Passwords</h3>
+      <p class="settings-desc">Passwords set before the stronger rules (10+ characters, nothing common) are checked when the person next logs in, then given 30 days before a new one is required. An admin account with a weak password must change it at once.</p>
+      <div id="passwordList"></div>
+    </section>
+
+    <section class="settings-section">
       <h2>Waiting for approval <span id="pendingCount" class="stats"></span></h2>
       <p class="settings-desc">People who signed up without an invite code. Approve each into a household, or reject them.</p>
       <div id="pendingList"></div>

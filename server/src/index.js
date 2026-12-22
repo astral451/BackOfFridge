@@ -14,6 +14,8 @@ const auth = require('./auth');
 const { isActiveMember } = require('./permissions');
 const { log } = require('./logger');
 const activity = require('./activity');
+const throttle = require('./throttle');
+const rateLimit = require('./rateLimit');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,7 +25,28 @@ const PORT = process.env.PORT || 3000;
 // marked Secure correctly even though the app itself only speaks plain HTTP.
 app.set('trust proxy', 1);
 
-app.use(express.json());
+// Security headers on every response: no framing the app inside another
+// site, no content-type guessing, and no sending the page address along when
+// following links out.
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+  });
+  next();
+});
+
+// The visitor's real address (see throttle.js), for the login timer and logs.
+app.use((req, res, next) => {
+  req.clientIp = throttle.clientIp(req);
+  next();
+});
+
+// A backstop under the login timer: one address can't flood the API.
+app.use('/api', rateLimit.middleware());
+
+app.use(express.json({ limit: '1mb' }));
 
 // restart.sh creates data/MAINTENANCE just before it stops the server for an
 // update. While it's there, API calls get a 503 that the pages recognise
@@ -43,8 +66,17 @@ app.use('/api/auth', authRouter);
 app.use('/api', (req, res, next) => {
   const session = auth.verifySessionToken(auth.getSessionTokenFromReq(req));
   if (!session) {
-    log(`ACCESS DENIED ${req.method} ${req.originalUrl} from ${req.ip}`);
+    log(`ACCESS DENIED ${req.method} ${req.originalUrl} from ${req.clientIp}`);
     return res.status(401).json({ error: 'unauthorized' });
+  }
+  // An old, weak password past its 30-day grace period: nothing works until
+  // it's changed. 401 sends every page to the login screen, which then asks
+  // for the new password before going any further (public/login.js).
+  if (session.mustChangePassword) {
+    return res.status(401).json({
+      error: 'Your password needs to be changed. Log in again to choose a new one.',
+      reason: 'password_change_required',
+    });
   }
   req.user = session;
   req.userId = session.userId;
@@ -56,7 +88,7 @@ app.use('/api', (req, res, next) => {
     : `${session.username} (${session.isAdmin ? 'admin' : session.status})`;
   activity.record(session.username);
   // The heartbeat would fill the log with a line a minute per open page.
-  if (req.path !== '/ping') log(`ACCESS ${req.method} ${req.originalUrl} from ${req.ip} as ${who}`);
+  if (req.path !== '/ping') log(`ACCESS ${req.method} ${req.originalUrl} from ${req.clientIp} as ${who}`);
   next();
 });
 

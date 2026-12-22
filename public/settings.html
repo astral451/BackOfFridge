@@ -49,11 +49,13 @@
 
     <section class="settings-section">
       <h2>Password</h2>
+      <p class="settings-desc auth-error hidden" id="passwordReview"></p>
       <button class="small" type="button" id="changePasswordBtn">Change password</button>
       <form id="passwordForm" class="hidden">
         <input type="password" id="currentPassword" placeholder="Current password" autocomplete="current-password" required>
-        <input type="password" id="newPassword" placeholder="New password (6+ characters)" autocomplete="new-password" minlength="6" required>
+        <input type="password" id="newPassword" placeholder="New password (10+ characters)" autocomplete="new-password" minlength="10" required>
         <input type="password" id="confirmPassword" placeholder="New password again" autocomplete="new-password" required>
+        <p class="settings-desc password-hint"></p>
         <button type="submit">Save</button>
         <button type="button" class="small" id="passwordCancel">Cancel</button>
       </form>
