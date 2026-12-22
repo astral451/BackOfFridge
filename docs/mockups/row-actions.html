@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BackOfFridge row actions</title>
+<meta name="claude:search" content="Interactive mockup of an inventory list, comparing ways to replace a row's overflow menu: a tap-to-open action tray, swipe gestures, a bottom sheet, and swipe plus tray. Includes a count or percent toggle on the plus and minus stepper. Sample data only.">
+<style>
+:root{--bg:#faf6ef;--surface:#fff;--surface-2:#f1ead9;--border:#e1d6bf;--text:#2c2418;--muted:#8a7c62;--accent:#4f7942;--accent-ink:#f5f9ef;--danger:#a3312c;--edit:#5d6b7a;--soon:rgba(198,138,26,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#1b2430;--surface:#232e3d;--surface-2:#161e28;--border:#2c3948;--text:#e7eef2;--muted:#7f92a1;--accent:#6fd6e0;--accent-ink:#0c2126;--danger:#e85d5d;--edit:#9db0c0;--soon:rgba(232,163,61,.12)}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:430px;padding:14px 14px 110px;background:var(--bg);color:var(--text);font:15px/1.35 "Work Sans",system-ui,sans-serif}
+h1{font-size:1.1rem;margin:0 0 8px}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface-2);padding:4px;border-radius:10px}
+.tabs button{border:0;background:none;border-radius:7px;padding:7px 2px;font-size:.78rem;font-weight:600;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--text)}
+.how{font-size:.82rem;color:var(--muted);margin:8px 2px 12px;min-height:3.4em}
+.rows{display:flex;flex-direction:column;gap:6px}
+.wrap{position:relative;border-radius:12px;overflow:hidden;background:var(--surface)}
+.under{position:absolute;inset:0;display:flex;justify-content:space-between}
+.under .done{flex:1;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;padding-left:18px;font-weight:700}
+.under .acts{position:absolute;right:0;top:0;bottom:0;display:flex}
+.under .acts button{width:70px;border:0;color:#fff;font-size:.74rem;font-weight:700}
+.t{background:var(--danger)}.e{background:var(--edit)}.b{background:#8a5a10}
+.row{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row.soon{background-image:linear-gradient(var(--soon),var(--soon))}
+.row.anim{transition:transform .18s ease}
+.main{flex:1;min-width:0}.name{font-weight:600}.meta{font-size:.74rem;color:var(--muted)}
+.hint{color:var(--muted);font-size:.8rem;width:10px}
+.sw{width:124px;flex:none;display:flex;flex-direction:column;gap:4px;align-items:center}
+.stepper{display:flex;gap:8px;background:var(--bg);border-radius:9px;padding:4px}
+.stepper button{width:30px;height:30px;border:0;border-radius:7px;background:var(--surface-2);color:var(--accent);font-weight:700;font-size:1rem}
+.stepper button.mode{background:none;border:1px dashed var(--border);color:var(--muted);font-size:.85rem}
+.val{font:.74rem ui-monospace,monospace}
+.track{width:100%;height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden}.track i{display:block;height:100%;background:var(--accent)}
+.tray{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border:1px solid var(--border);border-top:0;border-radius:0 0 12px 12px;background:var(--surface-2);position:relative}
+.wrap.open .row{border-radius:12px 12px 0 0}
+.act{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:8px 2px;font-size:.74rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px}
+.act span{font-size:1.15rem;line-height:1}
+.act.go{color:var(--accent)}.act.no{color:var(--danger)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:5}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:430px;background:var(--surface);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+.sheet h2{font-size:1rem;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.grid .act{padding:14px 4px;font-size:.85rem;background:var(--bg)}
+.wide{width:100%;margin-top:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:11px;font-weight:600}
+.wide.no{color:var(--danger);border-color:var(--danger);background:none;margin-top:22px}
+.field{display:block;font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.field input{display:block;width:100%;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-width:406px;margin:0 auto;background:var(--text);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;z-index:4;font-size:.85rem}
+.toast span{flex:1}.toast button{border:1px solid currentColor;background:none;border-radius:8px;padding:6px 9px;font-weight:700;font-size:.78rem}
+.reset{margin-top:14px;border:0;background:none;color:var(--muted);text-decoration:underline;font-size:.82rem}
+</style></head><body>
+<h1>Replacing the ⋯ menu</h1>
+<div class="tabs" role="tablist" id="tabs">
+<button role="tab" data-m="tray">A · Tap</button>
+<button role="tab" data-m="swipe">B · Swipe</button>
+<button role="tab" data-m="sheet">C · Sheet</button>
+<button role="tab" data-m="both">D · A+B</button>
+</div>
+<p class="how" id="how"></p>
+<div class="rows" id="rows"></div>
+<button class="reset" id="reset">Reset the sample items</button>
+<div class="toast" id="toast" hidden></div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<script>
+var HOW={
+ tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
+ swipe:'<b>Swipe right</b> = Consumed. <b>Swipe left</b> = Throw out, Buy, Edit. Fast, but invisible until you know it. Tapping the name opens Edit.',
+ sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.',
+ both:'<b>Tap a row</b> to see the actions, or <b>swipe</b> once you know them. The tray teaches the swipe.'
+};
+var HINT={tray:'⌄',swipe:'',sheet:'›',both:'⌄'};
+var START=[
+ {id:1,name:'Oat milk',meta:'fridge · dairy · in 2 days',soon:true,fill:true,qty:1,pct:40},
+ {id:2,name:'Greek yogurt',meta:'fridge · dairy · in 9 days',qty:3,unit:'cups'},
+ {id:3,name:'Spinach',meta:'fridge · produce · expires today',soon:true,qty:1,unit:'bag'},
+ {id:4,name:'Frozen peas',meta:'chest freezer',qty:2,unit:'bags'},
+ {id:5,name:'Bottled water',meta:'pantry',qty:40,unit:'bottles'},
+ {id:6,name:'Dog food',meta:'garage · pets',fill:true,qty:1,pct:70}
+];
+var items,mode='both',openId=null,timer;
+function clone(x){return JSON.parse(JSON.stringify(x))}
+function $(i){return document.getElementById(i)}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(cls,text,fn){var b=el('button',cls,text);b.type='button';if(fn)b.onclick=function(ev){ev.stopPropagation();fn()};return b}
+
+function toast(msg,actions){
+ var t=$('toast');t.innerHTML='';t.append(el('span','',msg));
+ (actions||[]).forEach(function(a){t.append(btn('',a[0],a[1]))});
+ t.hidden=false;clearTimeout(timer);timer=setTimeout(function(){t.hidden=true},6000);
+}
+function change(msg,fn,it){
+ var before=clone(items);fn();openId=null;render();
+ var acts=[['Undo',function(){items=before;render();$('toast').hidden=true}]];
+ if(it&&!items.some(function(x){return x.id===it.id}))
+  acts.push(['Add to list',function(){toast(it.name+' added to the shopping list.')}]);
+ toast(msg,acts);
+}
+function use(it,n,verb){
+ change(verb+' '+(it.fill&&it.qty<=1?'':n+' × ')+it.name,function(){
+  it.qty-=n;if(it.qty<=0)items=items.filter(function(x){return x!==it});else if(it.fill)it.pct=100;
+ },it);
+}
+function finish(it,verb){
+ if(it.qty<=1)return use(it,1,verb);
+ var opts=[1];if(it.qty>2)opts.push(Math.floor(it.qty/2));opts.push(it.qty);
+ sheet(verb+' how many '+it.name+'?',function(s){
+  var g=el('div','grid');
+  opts.forEach(function(n){g.append(btn('act',n===it.qty?'All '+n:String(n),function(){closeSheet();use(it,n,verb)}))});
+  s.append(g);
+ });
+}
+function sheet(title,build){
+ var s=$('sheet');s.innerHTML='';s.append(el('h2','',title));build(s);
+ s.append(btn('wide','Cancel',closeSheet));s.hidden=false;$('scrim').hidden=false;
+}
+function closeSheet(){$('sheet').hidden=true;$('scrim').hidden=true}
+$('scrim').onclick=function(){closeSheet();render()};
+
+function buy(it){
+ sheet('Buy '+it.name,function(s){
+  var g=el('div','grid');
+  g.append(action('🛒','Need it: add to list','',function(){closeSheet();toast(it.name+' added to the shopping list.')}));
+  g.append(action('🧾','Got it: log purchase','go',function(){closeSheet();toast('Would open the purchase form, filled in for '+it.name+'.')}));
+  s.append(g);
+ });
+ openId=null;render();
+}
+function edit(it){
+ openId=null;render();
+ sheet('Edit item',function(s){
+  [['Name',it.name],['Location · tag',it.meta]].forEach(function(f){
+   var l=el('label','field',f[0]),i=el('input');i.value=f[1];l.append(i);s.append(l);
+  });
+  s.append(btn('wide','Save changes',function(){closeSheet();toast('Saved.')}));
+  s.append(btn('wide no','Delete: added by mistake',function(){
+   closeSheet();change('Deleted '+it.name,function(){items=items.filter(function(x){return x!==it})});
+  }));
+ });
+}
+function action(icon,label,cls,fn){
+ var b=btn('act '+cls,'',fn);b.append(el('span','',icon),label);return b;
+}
+function actions(it){
+ return [
+  action('✓','Consumed','go',function(){closeSheet();finish(it,'Consumed')}),
+  action('🗑','Throw out','no',function(){closeSheet();finish(it,'Threw out')}),
+  action('🛒','Buy','',function(){buy(it)}),
+  action('✎','Edit','',function(){edit(it)})
+ ];
+}
+function step(it,d){
+ if(it.fill){
+  if(d<0&&it.pct<=10)return use(it,1,'Finished');
+  it.pct=Math.max(0,Math.min(100,it.pct+d*10));render();
+ }else{
+  if(d<0)return use(it,1,'Used');
+  it.qty++;render();
+ }
+}
+function toggle(it){
+ if(it.fill)return change(it.name+' now tracked by count',function(){it.fill=false});
+ sheet('How full is the open '+it.name+'?',function(s){
+  var g=el('div','grid');
+  [100,75,50,25].forEach(function(p){g.append(btn('act',p+'%',function(){
+   closeSheet();change(it.name+' now tracked by fill level',function(){it.fill=true;it.pct=p});
+  }))});
+  s.append(g);
+ });
+}
+function stepper(it){
+ var w=el('div','sw'),s=el('div','stepper');
+ var m=btn('mode',it.fill?'#':'%',function(){toggle(it)});
+ m.title=m.ariaLabel=it.fill?'Track by count':'Track by fill level';
+ s.append(btn('','−',function(){step(it,-1)}),m,btn('','+',function(){step(it,1)}));
+ w.append(s,el('div','val',it.fill?it.pct+'%'+(it.qty>1?' + '+(it.qty-1)+' full':''):it.qty+' '+(it.unit||'')));
+ if(it.fill){var t=el('div','track'),i=el('i');i.style.width=it.pct+'%';t.append(i);w.append(t)}
+ return w;
+}
+function tap(it){
+ if(mode==='swipe')return edit(it);
+ if(mode==='sheet')return sheet(it.name,function(s){var g=el('div','grid');actions(it).forEach(function(a){g.append(a)});s.append(g)});
+ openId=openId===it.id?null:it.id;render();
+}
+function swipable(row,under,it){
+ var x0,y0,dx=0,base=0,state=null,W=210;
+ function move(v,anim){row.classList.toggle('anim',!!anim);row.style.transform=v?'translateX('+v+'px)':'';under.hidden=!v}
+ row.addEventListener('pointerdown',function(e){
+  if(e.target.closest('button'))return;
+  x0=e.clientX;y0=e.clientY;state='wait';dx=base;
+ });
+ row.addEventListener('pointermove',function(e){
+  if(!state)return;
+  var mx=e.clientX-x0,my=e.clientY-y0;
+  if(state==='wait'){
+   if(Math.abs(mx)<10&&Math.abs(my)<10)return;
+   if(Math.abs(my)>Math.abs(mx)){state=null;return}
+   state='drag';row.setPointerCapture(e.pointerId);
+   under.querySelector('.done').style.visibility='visible';
+  }
+  dx=base+mx;
+  under.querySelector('.done').style.visibility=dx>0?'visible':'hidden';
+  under.querySelector('.acts').hidden=dx>0;
+  move(dx);
+ });
+ row.addEventListener('pointerup',function(e){
+  if(state==='wait'&&!e.target.closest('button')){if(base){base=0;move(0,true)}else tap(it)}
+  else if(state==='drag'){
+   if(dx>row.offsetWidth*0.4){base=0;move(0,true);finish(it,'Consumed')}
+   else{base=dx<-60?-W:0;move(base,true)}
+  }
+  state=null;
+ });
+ row.addEventListener('pointercancel',function(){state=null;move(base,true)});
+}
+function render(){
+ var box=$('rows');box.innerHTML='';
+ items.forEach(function(it){
+  var w=el('div','wrap'+(openId===it.id?' open':'')),row=el('div','row'+(it.soon?' soon':'')),main=el('div','main');
+  main.append(el('div','name',it.name),el('div','meta',it.meta));
+  row.append(main,stepper(it),el('div','hint',HINT[mode]));
+  if(mode==='swipe'||mode==='both'){
+   var u=el('div','under'),a=el('div','acts');u.hidden=true;
+   a.append(btn('t','Throw out',function(){finish(it,'Threw out');render()}),btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
+   u.append(el('div','done','✓ Consumed'),a);w.append(u,row);swipable(row,u,it);
+  }else{
+   w.append(row);
+   row.onclick=function(e){if(!e.target.closest('button'))tap(it)};
+  }
+  if(openId===it.id){var t=el('div','tray');actions(it).forEach(function(b){t.append(b)});w.append(t)}
+  box.append(w);
+ });
+}
+function setMode(m){
+ mode=m;openId=null;items=clone(START);closeSheet();$('toast').hidden=true;
+ $('how').innerHTML=HOW[m];
+ [].forEach.call($('tabs').children,function(b){b.setAttribute('aria-selected',b.dataset.m===m)});
+ render();
+}
+[].forEach.call($('tabs').children,function(b){b.onclick=function(){setMode(b.dataset.m)}});
+$('reset').onclick=function(){setMode(mode)};
+setMode('both');
+</script>
+</body></html>
