@@ -68,7 +68,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 <script>
 var HOW={
  tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
- swipe:'<b>Swipe right</b> = Consumed. <b>Swipe left</b> = Throw out, Buy, Edit. Fast, but invisible until you know it. Tapping the name opens Edit.',
+ swipe:'<b>Swipe right</b> = Consumed. <b>Swipe left</b> = Throw out, Buy, Edit. Fast, but invisible until you know it. Tapping a row does nothing.',
  sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.',
  both:'<b>Tap a row</b> to see the actions, or <b>swipe</b> once you know them. The tray teaches the swipe.'
 };
@@ -198,7 +198,7 @@ function quickSet(it,a){
  i.onblur=function(){end(true)};
 }
 function tap(it){
- if(mode==='swipe')return edit(it);
+ if(mode==='swipe')return;
  if(mode==='sheet')return sheet(it.name,function(s){var g=el('div','grid');actions(it).forEach(function(a){g.append(a)});s.append(g)});
  openId=openId===it.id?null:it.id;render();
 }
