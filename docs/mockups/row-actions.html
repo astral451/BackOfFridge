@@ -56,6 +56,30 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .field input{display:block;width:100%;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-width:406px;margin:0 auto;background:var(--text);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;z-index:4;font-size:.85rem}
 .toast span{flex:1}.toast button{border:1px solid currentColor;background:none;border-radius:8px;padding:6px 9px;font-weight:700;font-size:.78rem}
+.sh2{font-size:1rem;margin:12px 0 0}
+.choice{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surface);border:2px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px}
+.choice[aria-checked=true]{border-color:var(--accent)}
+.choice b{display:block}.choice small{display:block;color:var(--muted);font-size:.8rem}
+.art{display:block;position:relative;flex:none;width:112px;height:80px;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+.art i{position:absolute;display:block;border-radius:4px}
+.art .r{left:8px;width:94px;top:12px;height:20px;background:var(--surface);border:1px solid var(--border)}
+.art .r::before{content:'';position:absolute;left:7px;top:7px;width:34px;height:4px;border-radius:2px;background:var(--muted)}
+.art .dot{width:16px;height:16px;border-radius:50%;background:var(--accent);opacity:0;left:40px;top:15px;z-index:2}
+.art .k{height:18px;width:20px;top:36px;background:var(--surface-2);border:1px solid var(--muted)}
+.art.m-tray .dot,.art.m-sheet .dot{animation:tap 4s infinite}
+.art.m-tray .k{animation:drop 4s infinite}
+.art .u{top:12px;height:20px;width:17px;border-radius:0}
+.art.m-swipe .r.one{animation:slide 6s infinite}.art.m-swipe .dot{animation:finger 6s infinite}
+.art .panel{left:0;right:0;bottom:0;height:40px;background:var(--surface-2);border-top:1px solid var(--muted);border-radius:8px 8px 0 0;animation:rise 4s infinite}
+.art .panel i{width:44px;height:13px;background:var(--surface);border:1px solid var(--muted)}
+@keyframes tap{0%,10%{opacity:0;transform:scale(1.4)}18%,26%{opacity:.7;transform:scale(1)}36%,100%{opacity:0}}
+@keyframes drop{0%,25%{opacity:0;transform:translateY(-10px)}38%,85%{opacity:1;transform:none}95%,100%{opacity:0}}
+@keyframes rise{0%,25%{transform:translateY(100%)}40%,85%{transform:none}95%,100%{transform:translateY(100%)}}
+@keyframes slide{0%,8%{transform:none}22%,40%{transform:translateX(34px)}50%,58%{transform:none}72%,90%{transform:translateX(-34px)}100%{transform:none}}
+@keyframes finger{0%,3%{opacity:0;transform:none}8%{opacity:.7}22%{opacity:.7;transform:translateX(34px)}30%,52%{opacity:0;transform:none}58%{opacity:.7}72%{opacity:.7;transform:translateX(-34px)}80%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.art *{animation:none!important}.art.m-swipe .r.one{transform:translateX(34px)}}
+.help{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px}
+.help h3{margin:0 0 8px;font-size:.95rem}.help .art{margin:0 auto;zoom:1.8}.help ol{margin:8px 0 0;padding-left:20px;font-size:.88rem}
 .reset{margin-top:14px;border:0;background:none;color:var(--muted);text-decoration:underline;font-size:.82rem}
 </style></head><body>
 <h1>Replacing the ⋯ menu</h1>
@@ -63,11 +87,25 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 <button role="tab" data-m="tray">A · Tap</button>
 <button role="tab" data-m="swipe">B · Swipe</button>
 <button role="tab" data-m="sheet">C · Sheet</button>
-<button role="tab" data-m="both">D · A+B</button>
+<button role="tab" data-m="settings">Settings</button>
 </div>
+<div id="listView">
 <p class="how" id="how"></p>
 <div class="rows" id="rows"></div>
 <button class="reset" id="reset">Reset the sample items</button>
+</div>
+<div id="settingsView" hidden>
+<h2 class="sh2">Item actions</h2>
+<p class="how">How you reach Consumed, Throw out, Buy and Edit. Saved on this device.</p>
+<div id="choices" role="radiogroup" aria-label="Item actions"></div>
+<button class="wide" id="helpBtn">See how each one works →</button>
+<button class="wide go" id="tryBtn">Try it on the list</button>
+</div>
+<div id="helpView" hidden>
+<button class="reset" id="backBtn">← Back to Settings</button>
+<h2 class="sh2">Help: item actions</h2>
+<div id="helps"></div>
+</div>
 <div class="toast" id="toast" hidden></div>
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" hidden></div>
@@ -75,10 +113,9 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 var HOW={
  tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
  swipe:'<b>Swipe right</b> for Consumed or Throw out, <b>swipe left</b> for Buy and Edit, then tap the button. The <b>⌄ arrow</b> opens all actions. Tapping a row does nothing.',
- sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.',
- both:'<b>Tap a row</b> to see the actions, or <b>swipe</b> once you know them. The tray teaches the swipe.'
+ sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.'
 };
-var HINT={tray:'⌄',swipe:'',sheet:'›',both:'⌄'};
+var HINT={tray:'⌄',swipe:'',sheet:'›'};
 var START=[
  {id:1,name:'Oat milk',meta:'fridge · dairy · in 2 days',soon:true,fill:true,qty:1,pct:40},
  {id:2,name:'Greek yogurt',meta:'fridge · dairy · in 9 days',qty:3,unit:'cups'},
@@ -253,7 +290,7 @@ function render(){
    end.ariaLabel='Actions for '+it.name;
   }
   row.append(main,stepper(it),end);
-  if(mode==='swipe'||mode==='both'){
+  if(mode==='swipe'){
    var face=el('div','face'),u=el('div','under'),l=el('div','acts left'),r=el('div','acts right');u.hidden=true;
    l.append(btn('c','✓ Consumed',function(){render();finish(it,'Consumed')}),btn('t','🗑 Throw out',function(){render();finish(it,'Threw out')}));
    r.append(btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
@@ -266,14 +303,57 @@ function render(){
   box.append(w);
  });
 }
+var NAMES={tray:['Tap','Tap a row and buttons open under it.'],
+ swipe:['Swipe','Swipe a row for buttons, or tap the arrow.'],
+ sheet:['Sheet','Tap a row and big buttons rise from the bottom.']};
+var STEPS={
+ tray:['Tap an item.','Tap Consumed, Throw out, Buy or Edit.','Tap the item again to close.'],
+ swipe:['Swipe right for Consumed or Throw out.','Swipe left for Buy or Edit.','Or tap the ⌄ arrow for all four.'],
+ sheet:['Tap an item.','Choose a button in the panel at the bottom.','Tap Cancel to close.']
+};
+function art(m){
+ var a=el('span','art m-'+m);a.setAttribute('aria-hidden','true');
+ function add(cls,css,parent){var e=el('i',cls);if(css)e.style.cssText=css;(parent||a).append(e);return e}
+ if(m==='swipe'){
+  [['8px','var(--accent)'],['25px','var(--danger)']].forEach(function(u){add('u','left:'+u[0]+';background:'+u[1])});
+  [['68px','#8a5a10'],['85px','var(--edit)']].forEach(function(u){add('u','left:'+u[0]+';background:'+u[1])});
+ }
+ add('r one');add('r','top:52px');add('dot');
+ if(m==='tray'){a.children[1].hidden=true;[9,33,57,81].forEach(function(x){add('k','left:'+x+'px')})}
+ if(m==='sheet'){var p=add('panel');['8px 8px','58px 8px','8px 24px','58px 24px'].forEach(function(x){var v=x.split(' ');add('','left:'+v[0]+';top:'+v[1],p)})}
+ return a;
+}
+function show(v){
+ ['list','settings','help'].forEach(function(n){$(n+'View').hidden=n!==v});
+ [].forEach.call($('tabs').children,function(b){b.setAttribute('aria-selected',b.dataset.m===(v==='list'?mode:'settings'))});
+ window.scrollTo(0,0);
+}
 function setMode(m){
  mode=m;openId=null;items=clone(START);closeSheet();$('toast').hidden=true;
- $('how').innerHTML=HOW[m];
- [].forEach.call($('tabs').children,function(b){b.setAttribute('aria-selected',b.dataset.m===m)});
- render();
+ try{localStorage.setItem('rowActions',m)}catch(e){}
+ $('how').innerHTML=HOW[m];render();choices();show('list');
 }
-[].forEach.call($('tabs').children,function(b){b.onclick=function(){setMode(b.dataset.m)}});
+function choices(){
+ var box=$('choices');box.innerHTML='';
+ Object.keys(NAMES).forEach(function(m){
+  var b=btn('choice','',function(){mode=m;openId=null;try{localStorage.setItem('rowActions',m)}catch(e){}$('how').innerHTML=HOW[m];render();choices()});
+  b.setAttribute('role','radio');b.setAttribute('aria-checked',m===mode);
+  var t=el('span');t.append(el('b','',NAMES[m][0]),el('small','',NAMES[m][1]));
+  b.append(art(m),t);box.append(b);
+ });
+}
+Object.keys(NAMES).forEach(function(m){
+ var d=el('section','help'),o=el('ol');STEPS[m].forEach(function(x){o.append(el('li','',x))});
+ d.append(el('h3','',NAMES[m][0]),art(m),o);$('helps').append(d);
+});
+[].forEach.call($('tabs').children,function(b){b.onclick=function(){
+ if(b.dataset.m==='settings'){closeSheet();$('toast').hidden=true;choices();show('settings')}else setMode(b.dataset.m);
+}});
 $('reset').onclick=function(){setMode(mode)};
-setMode('swipe');
+$('helpBtn').onclick=function(){show('help')};
+$('backBtn').onclick=function(){show('settings')};
+$('tryBtn').onclick=function(){show('list')};
+var saved;try{saved=localStorage.getItem('rowActions')}catch(e){}
+setMode(NAMES[saved]?saved:'swipe');
 </script>
 </body></html>
