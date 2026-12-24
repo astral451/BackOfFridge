@@ -457,3 +457,46 @@ test('cooked it: an item changed since is left alone on undo; another household 
   assert.strictEqual(sneaky.results[0].status, 'not_found');
   assert.strictEqual((await getItem(other.id, H2)).quantity, 5);
 });
+
+test('cooked it: "track by percent" converts a counted bag first, and undo converts it back', async () => {
+  const bag = (await addItem({ name: 'Rice pct', quantity: 1.5, unit: '32 oz' })).body; // counted, 1.5 bags
+  const r = await cookRecipe([{ name: 'rice pct', qty: 8, unit: 'oz' }]); // a quarter of a bag
+  const g = r.ingredients[0];
+  const plain = (await call('POST', `/api/recipes/${r.id}/cooked?dry=1`, { uses: [{ ingredient_id: g.id, item_id: bag.id, amount: 8 }] })).body.results[0];
+  assert.strictEqual(plain.sized, true);
+  assert.strictEqual(plain.tracking, 'count');
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses: [{ ingredient_id: g.id, item_id: bag.id, amount: 8, track_percent: true }] })).body;
+  assert.strictEqual(done.results[0].converted, true);
+  const now = await getItem(bag.id);
+  assert.strictEqual(now.tracking_mode, 'fill_level');
+  assert.strictEqual(now.quantity, 2);      // 1.5 - 0.25 = 1.25 bags: one full + the open one at 25%
+  assert.strictEqual(now.fill_percent, 25);
+  await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`);
+  const back = await getItem(bag.id);
+  assert.strictEqual(back.tracking_mode, 'count');
+  assert.strictEqual(back.quantity, 1.5);
+});
+
+test('cooked it: adjusting what is really left stays part of the cook, and is refused once the item changed', async () => {
+  const jug = (await addItem({ name: 'Broth adj', quantity: 1, unit: '32 floz', tracking_mode: 'fill_level', fill_percent: 100 })).body;
+  const r = await cookRecipe([{ name: 'broth adj', qty: 4, unit: 'cup' }]); // all 32 floz: the math says used up
+  const g = r.ingredients[0];
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses: [{ ingredient_id: g.id, item_id: jug.id, amount: 4 }] })).body;
+  assert.strictEqual((await getItem(jug.id)).status, 'consumed');
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.cooked_id}/adjust`, { item_id: jug.id, quantity: -1 })).status, 400);
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.cooked_id}/adjust`, { item_id: jug.id, quantity: 1, fill_percent: 10 }, H2)).status, 404);
+  const adj = await call('POST', `/api/recipes/cooked/${done.cooked_id}/adjust`, { item_id: jug.id, quantity: 1, fill_percent: 10 });
+  assert.strictEqual(adj.status, 200);
+  const left = await getItem(jug.id);
+  assert.deepStrictEqual([left.status, left.quantity, left.fill_percent], ['active', 1, 10]);
+  // Still undoable as one step, back to the original.
+  const undone = (await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`)).body;
+  assert.strictEqual(undone.restored.length, 1);
+  assert.strictEqual((await getItem(jug.id)).fill_percent, 100);
+  // Once the item is touched elsewhere, adjusting is refused.
+  const jug2 = (await addItem({ name: 'Broth adj2', quantity: 2, unit: '32 floz', tracking_mode: 'fill_level', fill_percent: 100 })).body;
+  const r2 = await cookRecipe([{ name: 'broth adj2', qty: 1, unit: 'cup' }]);
+  const d2 = (await call('POST', `/api/recipes/${r2.id}/cooked`, { uses: [{ ingredient_id: r2.ingredients[0].id, item_id: jug2.id, amount: 1 }] })).body;
+  await call('POST', `/api/items/${jug2.id}/consume`, { quantity: 1 });
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${d2.cooked_id}/adjust`, { item_id: jug2.id, quantity: 1 })).status, 409);
+});

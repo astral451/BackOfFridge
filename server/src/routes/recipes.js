@@ -137,6 +137,16 @@ router.post('/cooked/:cookedId/undo', requirePermission('items:write'), (req, re
   res.json(out);
 });
 
+// POST /api/recipes/cooked/:cookedId/adjust - the math said one thing, the
+// jug says another. Body { item_id, quantity, fill_percent? }: what is
+// really left of an item that cook changed.
+router.post('/cooked/:cookedId/adjust', requirePermission('items:write'), (req, res) => {
+  const b = req.body || {};
+  const out = cooked.adjust(req.householdId, Number(req.params.cookedId), b.item_id, b, req.username);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  res.json({ ok: true, after: out.after });
+});
+
 // POST /api/recipes/:id/ingredients/:ingId/sub - body { note }: what you used
 // instead, noted while cooking. An empty note clears it.
 router.post('/:id/ingredients/:ingId/sub', requirePermission('items:write'), (req, res) => {

@@ -253,3 +253,11 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
   it. Units that can't be bridged are `cant_compare` and change nothing. Each cook
   is a `recipe_cooked` row (migration 013) and `POST /api/recipes/cooked/:id/undo`
   puts it back, leaving any item changed since alone.
+- **After cooking** the review screen asks "What's actually left?": each changed item
+  has an Adjust button (`POST /api/recipes/cooked/:id/adjust`) that sets the real
+  quantity (and the open one's percent for fill-level items). The adjustment stays
+  part of the same cook, so undo still restores the original; it is refused once the
+  item has been changed elsewhere.
+- **Track by percent:** a measured item that is only counted in packages gets a
+  checkbox on the preview. Ticked, it becomes a fill-level item first (1.5 bags ->
+  2 units, the open one at 50%) and the amount comes off that; undo converts it back.

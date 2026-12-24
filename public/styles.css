@@ -1412,3 +1412,9 @@ body.prep-open { overflow: hidden; }
 .prep-summary li { padding: 10px 0; border-top: 1px solid var(--border); font-size: 1rem; }
 .prep-summary li:first-child { border-top: 0; }
 @media print { .prep-overlay { display: none !important; } }
+
+.prep-adjust { border-top: 1px solid var(--border); padding: 10px 0; }
+.prep-adjust-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.prep-adjust-top .small-btn { padding: 8px 14px; font-size: 0.95rem; }
+.prep-adjust-form { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.prep-adjust-label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--muted); }

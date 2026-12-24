@@ -26,7 +26,8 @@ const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
 // the item's new { status, quantity, fill_percent } or null for no change.
 function planUse(g, state, amount, include) {
   const it = state;
-  const res = { ingredient_id: g.id, ingredient: g.name, item_id: it.id, item: it.name, item_unit: it.unit, amount, unit: g.unit };
+  const res = { ingredient_id: g.id, ingredient: g.name, item_id: it.id, item: it.name, item_unit: it.unit, amount, unit: g.unit,
+    sized: !!units.parseSize(it.unit), tracking: it.tracking_mode };
   if (!(amount > 0)) return { result: { ...res, status: 'no_amount' }, next: null };
   const key = recipes.productKey(it.barcode, it.name);
   const map = (g.sources || []).find((s) => s.from_qty && s.item_key === key);
@@ -84,7 +85,8 @@ function planUse(g, state, amount, include) {
     removed: round(Math.min(removedQty, have), 4),
   };
   if (left <= (size ? 0.005 : 1e-9)) {
-    return { result: { ...res, ...detail, status: 'ok', used_up: true, short }, next: { status: 'consumed', quantity: 0, fill_percent: it.fill_percent } };
+    const gone = { status: 'consumed', quantity: 0, fill_percent: it.fill_percent };
+    return { result: { ...res, ...detail, status: 'ok', used_up: true, short, after: { ...gone, tracking_mode: it.tracking_mode } }, next: gone };
   }
   let next;
   if (isFill) {
@@ -93,7 +95,7 @@ function planUse(g, state, amount, include) {
   } else {
     next = { status: 'active', quantity: round(left, size ? 3 : 4), fill_percent: it.fill_percent };
   }
-  return { result: { ...res, ...detail, status: 'ok', used_up: false, short: false, after_quantity: next.quantity }, next };
+  return { result: { ...res, ...detail, status: 'ok', used_up: false, short: false, after: { ...next, tracking_mode: it.tracking_mode } }, next };
 }
 
 // `uses`: [{ ingredient_id, item_id, amount, include? }]. With apply false
@@ -112,9 +114,21 @@ function run(householdId, recipe, uses, { apply = false, username = null, scale 
       if (!row || row.status !== 'active') { results.push({ ingredient_id: g.id, ingredient: g.name, item_id: u.item_id, status: 'not_found' }); continue; }
       st = { ...row };
       states.set(row.id, st);
-      originals.set(row.id, { status: row.status, quantity: row.quantity, fill_percent: row.fill_percent });
+      originals.set(row.id, { status: row.status, quantity: row.quantity, fill_percent: row.fill_percent, tracking_mode: row.tracking_mode });
+    }
+    // "Track this by percentage from now on": a measured item that was only counted
+    // becomes a fill-level one first, so the amount comes off its open one.
+    let converted = false;
+    if (u.track_percent && st.tracking_mode !== 'fill_level' && units.parseSize(st.unit) && Number(st.quantity) > 0) {
+      const P = Number(st.quantity);
+      const q2 = Math.max(1, Math.ceil(P - 1e-9));
+      st.tracking_mode = 'fill_level';
+      st.quantity = q2;
+      st.fill_percent = Math.max(1, Math.min(100, Math.round((P - (q2 - 1)) * 100)));
+      converted = true;
     }
     const { result, next } = planUse(g, st, Number(u.amount), !!u.include);
+    if (converted) result.converted = true;
     results.push(result);
     if (next) Object.assign(st, next);
   }
@@ -125,8 +139,8 @@ function run(householdId, recipe, uses, { apply = false, username = null, scale 
   const tx = db.transaction(() => {
     for (const [id, st] of states) {
       const before = originals.get(id);
-      const after = { status: st.status, quantity: st.quantity, fill_percent: st.fill_percent };
-      if (before.status === after.status && before.quantity === after.quantity && before.fill_percent === after.fill_percent) continue;
+      const after = { status: st.status, quantity: st.quantity, fill_percent: st.fill_percent, tracking_mode: st.tracking_mode };
+      if (before.status === after.status && before.quantity === after.quantity && before.fill_percent === after.fill_percent && before.tracking_mode === after.tracking_mode) continue;
       changes.push({ item_id: id, before, after });
     }
     const ins = db.prepare('INSERT INTO recipe_cooked (household_id, recipe_id, title, scale, changes, created_by) VALUES (?, ?, ?, ?, ?, ?)')
@@ -134,10 +148,14 @@ function run(householdId, recipe, uses, { apply = false, username = null, scale 
     cookedId = Number(ins.lastInsertRowid);
     for (const c of changes) {
       const row = store.getItem(householdId, c.item_id);
+      if (c.after.tracking_mode !== c.before.tracking_mode) {
+        db.prepare('UPDATE items SET tracking_mode = ? WHERE id = ? AND household_id = ?').run(c.after.tracking_mode, c.item_id, householdId);
+        row.tracking_mode = c.after.tracking_mode;
+      }
       store.updateItemQuantity(householdId, c.item_id, {
         quantity: c.after.quantity, status: c.after.status, fillPercent: c.after.fill_percent,
         prevStatus: c.before.status, prevQuantity: c.before.quantity,
-        prevFillPercent: row.tracking_mode === 'fill_level' ? c.before.fill_percent : null,
+        prevFillPercent: c.before.tracking_mode === 'fill_level' ? c.before.fill_percent : null,
         thrownOutDate: row.thrown_out_date,
       });
     }
@@ -162,8 +180,12 @@ function undo(householdId, cookedId, username) {
     for (const c of JSON.parse(row.changes)) {
       const it = store.getItem(householdId, c.item_id);
       if (!it) { skipped.push({ item_id: c.item_id, name: null }); continue; }
-      const same = it.status === c.after.status && it.quantity === c.after.quantity && it.fill_percent === c.after.fill_percent;
+      const same = it.status === c.after.status && it.quantity === c.after.quantity && it.fill_percent === c.after.fill_percent
+        && (c.after.tracking_mode === undefined || it.tracking_mode === c.after.tracking_mode);
       if (!same) { skipped.push({ item_id: it.id, name: it.name }); continue; }
+      if (c.before.tracking_mode && c.before.tracking_mode !== it.tracking_mode) {
+        db.prepare('UPDATE items SET tracking_mode = ? WHERE id = ? AND household_id = ?').run(c.before.tracking_mode, it.id, householdId);
+      }
       store.updateItemQuantity(householdId, it.id, {
         quantity: c.before.quantity, status: c.before.status, fillPercent: c.before.fill_percent,
         prevStatus: null, prevQuantity: null, prevFillPercent: null, thrownOutDate: it.thrown_out_date,
@@ -177,4 +199,41 @@ function undo(householdId, cookedId, username) {
   return { restored, skipped };
 }
 
-module.exports = { run, undo, planUse, TINY_PACKAGES };
+// "It wasn't quite that": sets what is really left of an item this cook
+// changed, and keeps it part of the same cook (so undo still works). Refused
+// when the item has been touched since. body: { quantity, fill_percent? }.
+function adjust(householdId, cookedId, itemId, body, username) {
+  const row = db.prepare('SELECT * FROM recipe_cooked WHERE id = ? AND household_id = ?').get(cookedId, householdId);
+  if (!row) return { status: 404, error: 'Not found' };
+  if (row.undone_at) return { status: 409, error: 'That cook was undone.' };
+  const changes = JSON.parse(row.changes);
+  const c = changes.find((x) => x.item_id === Number(itemId));
+  const it = c && store.getItem(householdId, c.item_id);
+  if (!c || !it) return { status: 404, error: 'That item wasn\u2019t part of this cook.' };
+  const same = it.status === c.after.status && it.quantity === c.after.quantity && it.fill_percent === c.after.fill_percent;
+  if (!same) return { status: 409, error: 'That item has changed since. Edit it from your items instead.' };
+  const quantity = Number(body.quantity);
+  if (!(quantity >= 0) || !Number.isFinite(quantity)) return { status: 400, error: 'Check how much is left.' };
+  const isFill = it.tracking_mode === 'fill_level';
+  let fill = it.fill_percent;
+  if (isFill && body.fill_percent !== undefined && body.fill_percent !== null && body.fill_percent !== '') {
+    fill = Number(body.fill_percent);
+    if (!(fill >= 0 && fill <= 100)) return { status: 400, error: 'Percent must be between 0 and 100.' };
+  }
+  const gone = quantity <= 0;
+  const after = { ...c.after, status: gone ? 'consumed' : 'active', quantity: gone ? 0 : quantity, fill_percent: isFill ? (gone ? it.fill_percent : fill) : it.fill_percent };
+  const tx = db.transaction(() => {
+    store.updateItemQuantity(householdId, it.id, {
+      quantity: after.quantity, status: after.status, fillPercent: after.fill_percent,
+      prevStatus: c.before.status, prevQuantity: c.before.quantity, prevFillPercent: c.before.tracking_mode === 'fill_level' ? c.before.fill_percent : null,
+      thrownOutDate: it.thrown_out_date,
+    });
+    c.after = after;
+    db.prepare('UPDATE recipe_cooked SET changes = ? WHERE id = ?').run(JSON.stringify(changes), row.id);
+    store.recordEvent(householdId, it.id, it.name, 'fill_level_set', { from: it.fill_percent, to: after.fill_percent, quantity_from: it.quantity, quantity_to: after.quantity, cooked_id: row.id, adjusted: true }, username);
+  });
+  tx();
+  return { status: 200, after };
+}
+
+module.exports = { run, undo, adjust, planUse, TINY_PACKAGES };

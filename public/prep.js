@@ -385,9 +385,10 @@
     var uses = usesList();
     if (state.cooked_id) {
       card.appendChild(rc.el('p', 'prep-ok', '\u2713 Inventory updated.'));
+      adjustSection(card);
       card.appendChild(btn('Undo \u201cCooked it\u201d', 'prep-btn ghost wide', function () {
         rc.apiFetch('/recipes/cooked/' + state.cooked_id + '/undo', { method: 'POST' }).then(function (r) {
-          state.cooked_id = null; save();
+          state.cooked_id = null; state.cooked_items = []; save();
           alert(r.restored.length + ' put back' + (r.skipped.length ? '; ' + r.skipped.length + ' changed since, left alone.' : '.'));
           showReview();
         }).catch(function (ex) { alert(ex.message); });
@@ -398,6 +399,57 @@
     }
     nav(btn('\u2190 Back', 'prep-btn ghost', function () { state.idx = recipe.ingredients.length - 1; showIngredient(); }),
       btn('Close', 'prep-btn ghost', close));
+  }
+
+  // After cooking: the math may say a jug is gone while some is left (or the
+  // other way round). Each changed item can be set to what's really there.
+  function leftText(it) {
+    var a = it.after;
+    if (a.status === 'consumed') return 'used up';
+    var pct = a.tracking_mode === 'fill_level' && a.fill_percent != null;
+    return amt(a.quantity) + (it.item_unit ? ' \u00d7 ' + it.item_unit : '') + (pct ? ', open one at ' + a.fill_percent + '%' : '');
+  }
+  function adjustSection(card) {
+    var items = state.cooked_items || [];
+    if (!items.length) return;
+    card.appendChild(rc.el('div', 'prep-sub', 'What\u2019s actually left?'));
+    card.appendChild(rc.el('p', 'muted', 'The numbers are a good guess. If a jug or bag isn\u2019t really how the math says, set it here.'));
+    items.forEach(function (it) {
+      var row = rc.el('div', 'prep-adjust');
+      var top = rc.el('div', 'prep-adjust-top');
+      var t = rc.el('span', 'prep-pick-text');
+      t.appendChild(rc.el('strong', null, it.item));
+      t.appendChild(rc.el('span', 'muted', leftText(it)));
+      top.appendChild(t);
+      var form = rc.el('div', 'prep-adjust-form');
+      form.hidden = true;
+      top.appendChild(btn('Adjust', 'prep-btn ghost small-btn', function () { form.hidden = !form.hidden; }));
+      row.appendChild(top);
+      var qty = rc.el('input', 'prep-input'); qty.type = 'text'; qty.setAttribute('inputmode', 'decimal');
+      qty.value = String(it.after.quantity); qty.setAttribute('aria-label', 'How many are left');
+      var fl = form.appendChild(rc.el('label', 'prep-adjust-label', it.item_unit ? 'How many \u201c' + it.item_unit + '\u201d are left?' : 'How many are left?'));
+      fl.appendChild(qty);
+      var pct = null;
+      if (it.after.tracking_mode === 'fill_level') {
+        pct = rc.el('input', 'prep-input'); pct.type = 'text'; pct.setAttribute('inputmode', 'numeric');
+        pct.value = it.after.fill_percent == null ? '' : String(it.after.fill_percent); pct.setAttribute('aria-label', 'Percent left in the open one');
+        var pl = form.appendChild(rc.el('label', 'prep-adjust-label', 'How full is the open one (%)?'));
+        pl.appendChild(pct);
+      }
+      var msg = rc.el('p', 'prep-warn'); msg.hidden = true;
+      form.appendChild(msg);
+      form.appendChild(btn('Save', 'prep-btn primary wide', function () {
+        var n = rc.parseAmount(qty.value);
+        if (!n || n.min == null) { msg.textContent = 'Check how many are left.'; msg.hidden = false; return; }
+        var body = { item_id: it.item_id, quantity: n.min };
+        if (pct && pct.value.trim() !== '') body.fill_percent = Number(pct.value);
+        rc.apiFetch('/recipes/cooked/' + state.cooked_id + '/adjust', { method: 'POST', body: JSON.stringify(body) })
+          .then(function (r) { it.after = r.after; save(); showReview(); })
+          .catch(function (ex) { msg.textContent = ex.message; msg.hidden = false; });
+      }));
+      row.appendChild(form);
+      card.appendChild(row);
+    });
   }
 
   function describe(r) {
@@ -417,8 +469,9 @@
   function preview(uses) {
     if (!uses.length) { alert('Nothing is picked to take out of inventory.'); return; }
     var include = {};
+    var track = {}; // item id -> "track this by percentage from now on"
     function load(inc) {
-      var withInc = uses.map(function (u) { return Object.assign({}, u, { include: !!inc[u.ingredient_id + ':' + u.item_id] }); });
+      var withInc = uses.map(function (u) { return Object.assign({}, u, { include: !!inc[u.ingredient_id + ':' + u.item_id], track_percent: !!track[u.item_id] }); });
       return rc.apiFetch('/recipes/' + recipe.id + '/cooked?dry=1&scale=' + factor, { method: 'POST', body: JSON.stringify({ uses: withInc }) })
         .then(function (r) { return { r: r, withInc: withInc }; });
     }
@@ -439,12 +492,29 @@
             lab.appendChild(document.createTextNode(' Only a little (' + (r.packages * 100 < 1 ? 'under 1' : Math.round(r.packages * 100)) + '% of a package). Take it off anyway?'));
             li.appendChild(lab);
           } else li.appendChild(rc.el('span', 'muted', ' \u2014 ' + describe(r)));
+          // A measured item that is only counted: offer to track it by percent.
+          if (r.status === 'ok' && r.sized && (r.tracking === 'count' || r.converted) && !r.used_up) {
+            var tl = rc.el('label', 'prep-note');
+            var tc = rc.el('input'); tc.type = 'checkbox'; tc.checked = !!track[r.item_id];
+            tc.addEventListener('change', function () { track[r.item_id] = tc.checked; draw(); });
+            tl.appendChild(tc);
+            tl.appendChild(document.createTextNode(' Track \u201c' + r.item + '\u201d by percent from now on (it\u2019s only counted in packages)'));
+            li.appendChild(tl);
+          }
           ul.appendChild(li);
         });
         card.appendChild(ul);
         card.appendChild(btn('Confirm \u2014 update inventory', 'prep-btn primary wide', function () {
           rc.apiFetch('/recipes/' + recipe.id + '/cooked?scale=' + factor, { method: 'POST', body: JSON.stringify({ uses: d.withInc }) })
-            .then(function (r) { state.cooked_id = r.cooked_id; return saveSubs(); })
+            .then(function (r) {
+              state.cooked_id = r.cooked_id;
+              // Keep what changed, for the "what's actually left?" step.
+              var seen = {};
+              state.cooked_items = [];
+              r.results.forEach(function (x) { if (x.status === 'ok' && x.after) seen[x.item_id] = { item_id: x.item_id, item: x.item, item_unit: x.item_unit, after: x.after }; });
+              Object.keys(seen).forEach(function (k) { state.cooked_items.push(seen[k]); });
+              return saveSubs();
+            })
             .then(function () { save(); showReview(); })
             .catch(function (ex) { alert(ex.message); });
         }));
