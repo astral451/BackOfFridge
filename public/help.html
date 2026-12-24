@@ -55,11 +55,18 @@
         <a class="help-stepbtn" href="tutorial.html?t=quick-add"><i>3</i><span><b>Add by voice or typing</b>Say one line and the entry fills itself in</span></a>
         <a class="help-stepbtn" href="tutorial.html?t=scan"><i>4</i><span><b>Add by scanning</b>Photograph a barcode and add the size</span></a>
         <a class="help-stepbtn" href="tutorial.html?t=read-list"><i>5</i><span><b>Look at the list</b>What you have and what to use first</span></a>
-        <a class="help-stepbtn" href="tutorial.html?t=use-up"><i>6</i><span><b>Use things up</b>Tap −, use ⋯ for many, and undo</span></a>
+        <a class="help-stepbtn" href="tutorial.html?t=use-up"><i>6</i><span><b>Use things up</b>Tap −, swipe for many, and undo</span></a>
         <a class="help-stepbtn" href="tutorial.html?t=fill-level"><i>7</i><span><b>Use things by percent</b>For what you use a bit at a time</span></a>
-        <a class="help-stepbtn" href="tutorial.html?t=menu-actions"><i>8</i><span><b>Throw out, edit, delete</b>The rest of the ⋯ menu</span></a>
+        <a class="help-stepbtn" href="tutorial.html?t=menu-actions"><i>8</i><span><b>Throw out, edit, delete</b>Waste, mistakes and fixes</span></a>
         <a class="help-stepbtn" href="tutorial.html?t=buy-again"><i>9</i><span><b>Buy it again</b>Restock without retyping</span></a>
       </div>
+    </section>
+
+    <section class="help-section" id="item-actions">
+      <h2>Item actions: three ways</h2>
+      <p class="settings-desc">Consumed, Throw out, Buy and Edit are reached in one of three ways. Pick yours in <a href="settings.html">Settings</a>. The walkthroughs above are shown with Swipe.</p>
+      <!-- Filled from row-actions.js. -->
+      <div id="actionHelp"></div>
     </section>
 
     <section class="help-section">
@@ -70,5 +77,31 @@
       </div>
     </section>
   </main>
+
+  <script src="row-actions.js"></script>
+  <script>
+  (function () {
+    var box = document.getElementById('actionHelp');
+    Object.keys(RowActions.MODES).forEach(function (mode) {
+      var info = RowActions.MODES[mode];
+      var card = document.createElement('div');
+      card.className = 'ra-help';
+      var name = document.createElement('h3');
+      name.textContent = info.name;
+      var steps = document.createElement('ol');
+      info.steps.forEach(function (text) {
+        var li = document.createElement('li');
+        li.textContent = text;
+        steps.appendChild(li);
+      });
+      card.appendChild(name);
+      card.appendChild(RowActions.art(mode));
+      card.appendChild(steps);
+      box.appendChild(card);
+    });
+    // The section is empty when the browser first jumps to it.
+    if (location.hash === '#item-actions') document.getElementById('item-actions').scrollIntoView();
+  }());
+  </script>
 </body>
 </html>

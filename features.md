@@ -2,6 +2,12 @@
 
 ## Shipped
 
+- Item actions without the ⋯ menu (`docs/dot-menu-design.md`): each person
+  picks **Swipe** (default), **Tap** or **Sheet** in Settings, saved to their
+  account. A % / # button on the row switches count and fill level, **Buy**
+  covers the shopping list and buying again, Consumed and Throw out offer Undo,
+  and Delete moved to the bottom of the Edit card. Entries below that mention
+  the ⋯ menu describe how it worked before.
 - Log a purchase: name, category (perishable/nonperishable), location (free
   text), quantity, unit, purchase date, expiration date, notes.
 - Track status: active / consumed / thrown_out.

@@ -1,12 +1,12 @@
 # Replacing the row ⋯ menu
 
 Branch: `feature/dot-menu`. Mockup: `docs/mockups/row-actions.html`.
-Status: design only, the app is unchanged.
+Status: built on this branch.
 
 ## The setting
 
-- Each user picks **Tap**, **Swipe** or **Sheet**, saved to their account (needs a
-  migration on `users`). Proposed default: Swipe.
+- Each user picks **Tap**, **Swipe** or **Sheet**, saved to their account
+  (migration 012 on `users`). Default: Swipe.
 - Settings shows a small looping animation per choice and links to a help page
   that shows how each one works.
 
@@ -32,12 +32,12 @@ A swipe only reveals buttons; nothing happens until one is tapped.
 The amount under − / + is still tapped to type a value, and the area around the
 stepper does not open the row.
 
-## Part of the same change
+## Built with it
 
-- Update **all** help animations (`public/tutorial.js`) so none shows ⋯, drawn
-  with Swipe. Also `public/help.html` and the guides in `docs/teaching/`.
+- All help animations (`public/tutorial.js`) drawn with Swipe; a section on the
+  three ways in `public/help.html`.
+- Undo for the % / # switch needs no server work: it patches the old mode back.
+- Delete has a confirmation and no Undo.
 
-## To decide while building
-
-- The server's Undo covers only Consumed and Throw out. Undo for Delete or the
-  % / # switch needs server work.
+Code: `public/row-actions.js` (the three ways, swipe gesture, illustrations),
+`public/app.js` (the actions), `PATCH /api/auth/preferences`.
