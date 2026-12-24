@@ -21,6 +21,9 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .under .left{left:0}.under .right{right:0}
 .under .acts button{width:80px;border:0;color:#fff;font-size:.74rem;font-weight:700}
 .under .acts .c{background:var(--accent);color:var(--accent-ink)}
+.under .acts .t{background:var(--danger)}
+.wide.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.wide.bad{background:var(--danger);border-color:var(--danger);color:#fff}
 .more{width:28px;margin:-10px -8px -10px -6px;align-self:stretch;border:0;background:none;color:var(--muted)}
 .e{background:var(--edit)}.b{background:#8a5a10}
 .row{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -71,7 +74,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 <script>
 var HOW={
  tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
- swipe:'<b>Swipe right</b> for Consumed, <b>swipe left</b> for Buy and Edit, then tap the button. The <b>⌄ arrow</b> opens all actions, including Throw out. Tapping a row does nothing.',
+ swipe:'<b>Swipe right</b> for Consumed or Throw out, <b>swipe left</b> for Buy and Edit, then tap the button. The <b>⌄ arrow</b> opens all actions. Tapping a row does nothing.',
  sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.',
  both:'<b>Tap a row</b> to see the actions, or <b>swipe</b> once you know them. The tray teaches the swipe.'
 };
@@ -109,11 +112,15 @@ function use(it,n,verb){
 }
 function finish(it,verb){
  if(it.qty<=1)return use(it,1,verb);
- var opts=[1];if(it.qty>2)opts.push(Math.floor(it.qty/2));opts.push(it.qty);
- sheet(verb+' how many '+it.name+'?',function(s){
-  var g=el('div','grid');
-  opts.forEach(function(n){g.append(btn('act',n===it.qty?'All '+n:String(n),function(){closeSheet();use(it,n,verb)}))});
-  s.append(g);
+ var out=verb!=='Consumed',word=out?'Throw out':'Consume';
+ sheet(word+' how many '+it.name+'?',function(s){
+  var l=el('label','field',(it.unit||'')+' ('+it.qty+' on hand)'),i=el('input');
+  i.type='number';i.inputMode='decimal';i.min=0;i.max=it.qty;i.value=it.qty;l.append(i);
+  var go=btn('wide '+(out?'bad':'go'),word+' '+it.qty,function(){
+   var n=parseFloat(i.value);if(!(n>0))return;closeSheet();use(it,Math.min(n,it.qty),verb);
+  });
+  i.oninput=function(){go.textContent=word+' '+i.value};
+  s.append(l,go);
  });
 }
 function sheet(title,build){
@@ -248,7 +255,7 @@ function render(){
   row.append(main,stepper(it),end);
   if(mode==='swipe'||mode==='both'){
    var face=el('div','face'),u=el('div','under'),l=el('div','acts left'),r=el('div','acts right');u.hidden=true;
-   l.append(btn('c','✓ Consumed',function(){finish(it,'Consumed');render()}));
+   l.append(btn('c','✓ Consumed',function(){render();finish(it,'Consumed')}),btn('t','🗑 Throw out',function(){render();finish(it,'Threw out')}));
    r.append(btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
    u.append(l,r);face.append(u,row);w.append(face);swipable(row,u,it);
   }else{
