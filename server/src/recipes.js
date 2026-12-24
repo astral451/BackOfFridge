@@ -443,6 +443,26 @@ function supplyAmount(g, row, density) {
 // of the need it could cover. The page lets the user tick which to use and
 // shows each one's share. Single plain matches are left as they were.
 function checkIngredient(g, factor, items, now) {
+  const out = checkIngredientWithSupply(g, factor, items, now);
+  if (!g.always_have) out.matches = matchRows(g, items, now);
+  return out;
+}
+
+// Every in-stock item that is this ingredient (by name or a confirmed link),
+// with how much of the recipe's unit it holds when that can be worked out.
+// The prep walk-through offers these as the things to use.
+function matchRows(g, items, now) {
+  return matchItems(g, items).items.map((it) => {
+    const days = daysUntil(it.expiration_date, now);
+    return {
+      item_id: it.id, name: it.name, unit: it.unit, quantity: it.quantity, location: it.location,
+      have: supplyAmount(g, { item: it, map: null }, g.density), have_unit: g.unit,
+      expires_in_days: days, expiry: days == null ? null : days < 0 ? 'expired' : days <= EXPIRING_DAYS ? 'soon' : 'ok',
+    };
+  }).sort((a, b) => (a.expires_in_days == null) - (b.expires_in_days == null) || a.expires_in_days - b.expires_in_days);
+}
+
+function checkIngredientWithSupply(g, factor, items, now) {
   const base = checkIngredientBase(g, factor, items, now);
   if (g.always_have) return base;
   const explicit = [];
@@ -510,5 +530,5 @@ function check(householdId, recipe, factor = 1, now = new Date()) {
 module.exports = {
   setSubNote, sniffImage, setImage, getImage, deleteImage,
   clean, createRecipe, replaceRecipe, deleteRecipe, listRecipes, getRecipe, linkIngredient, acceptProduct,
-  scaleFactor, scaled, check, daysUntil, productKey, activeItems,
+  scaleFactor, scaled, check, daysUntil, productKey, activeItems, normName,
 };

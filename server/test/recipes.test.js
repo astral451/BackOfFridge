@@ -366,3 +366,94 @@ test('a recipe photo is stored, shown to its household only, checked by content,
   await call('DELETE', `/api/recipes/${made.id}`);
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM recipe_images WHERE recipe_id = ?').get(made.id).n, 0);
 });
+
+// --- Cooked it ----------------------------------------------------------------
+
+const getItem = async (id, h) => (await call('GET', `/api/items/${id}`, undefined, h)).body;
+async function cookRecipe(ings) {
+  const made = (await call('POST', '/api/recipes', { title: 'Cook test', servings: 4, steps: ['x'], ingredients: ings })).body;
+  return made;
+}
+
+test('cooked it: a sized bag loses a fraction, a jug lowers its open level, eggs lose whole units', async () => {
+  const bag = (await addItem({ name: 'Flour ck', quantity: 2, unit: '32 oz' })).body; // 64 oz
+  const jug = (await addItem({ name: 'Milk ck', quantity: 2, unit: '128 floz', tracking_mode: 'fill_level', fill_percent: 50 })).body; // 1.5 jugs
+  const eggs = (await addItem({ name: 'Eggs ck', quantity: 12, unit: '' })).body;
+  const r = await cookRecipe([
+    { name: 'flour ck', qty: 1, unit: 'lb' },          // 16 oz = half a 32 oz bag
+    { name: 'milk ck', qty: 2, unit: 'cup' },          // 16 floz of 128 = 12.5%
+    { name: 'eggs ck', qty: 3, unit: '' },
+  ]);
+  const [gf, gm, ge] = r.ingredients;
+  const uses = [
+    { ingredient_id: gf.id, item_id: bag.id, amount: 1 },
+    { ingredient_id: gm.id, item_id: jug.id, amount: 2 },
+    { ingredient_id: ge.id, item_id: eggs.id, amount: 3 },
+  ];
+  // Preview first: nothing changes.
+  const dry = (await call('POST', `/api/recipes/${r.id}/cooked?dry=1`, { uses })).body;
+  assert.deepStrictEqual(dry.results.map((x) => x.status), ['ok', 'ok', 'ok']);
+  assert.strictEqual((await getItem(bag.id)).quantity, 2);
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses })).body;
+  assert.ok(done.cooked_id);
+  assert.strictEqual((await getItem(bag.id)).quantity, 1.5);
+  const j = await getItem(jug.id);
+  assert.strictEqual(j.quantity, 2);
+  assert.strictEqual(j.fill_percent, 38); // 1.5 jugs - 0.125 = 1.375 -> open one at 37.5%
+  assert.strictEqual((await getItem(eggs.id)).quantity, 9);
+  // Undo puts it all back.
+  const undone = (await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`)).body;
+  assert.strictEqual(undone.restored.length, 3);
+  assert.strictEqual((await getItem(bag.id)).quantity, 2);
+  assert.strictEqual((await getItem(jug.id)).fill_percent, 50);
+  assert.strictEqual((await getItem(eggs.id)).quantity, 12);
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`)).body.already, true);
+});
+
+test('cooked it: using the last of an item uses it up; tiny amounts wait for a yes; units that cannot compare change nothing', async () => {
+  const salt = (await addItem({ name: 'Salt ck', quantity: 1, unit: '26 oz' })).body;
+  const oil = (await addItem({ name: 'Oil ck', quantity: 1, unit: '16 floz' })).body;
+  const can = (await addItem({ name: 'Beans ck', quantity: 2, unit: 'can' })).body;
+  const r = await cookRecipe([
+    { name: 'salt ck', qty: 1, unit: 'tsp' },   // ~6 g of 737 g: under 3%
+    { name: 'oil ck', qty: 2, unit: 'cup' },    // 16 floz is 2 cups: all of it
+    { name: 'beans ck', qty: 1, unit: 'cup' },  // a counted can against a cup: cannot compare
+  ]);
+  const [gs, go, gb] = r.ingredients;
+  const uses = [
+    { ingredient_id: gs.id, item_id: salt.id, amount: 1 },
+    { ingredient_id: go.id, item_id: oil.id, amount: 2 },
+    { ingredient_id: gb.id, item_id: can.id, amount: 1 },
+  ];
+  const first = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses })).body;
+  assert.deepStrictEqual(first.results.map((x) => x.status), ['tiny', 'ok', 'cant_compare']);
+  assert.strictEqual((await getItem(salt.id)).quantity, 1);
+  const oilNow = await getItem(oil.id);
+  assert.strictEqual(oilNow.status, 'consumed');
+  assert.strictEqual((await getItem(can.id)).quantity, 2);
+  // Asked for the tiny one: now it is taken.
+  const again = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses: [{ ...uses[0], include: true }] })).body;
+  assert.strictEqual(again.results[0].status, 'ok');
+  assert.ok((await getItem(salt.id)).quantity < 1);
+});
+
+test('cooked it: an item changed since is left alone on undo; another household cannot use or undo', async () => {
+  const sugar = (await addItem({ name: 'Sugar ck', quantity: 10, unit: '' })).body;
+  const r = await cookRecipe([{ name: 'sugar ck', qty: 2, unit: '' }]);
+  const g = r.ingredients[0];
+  const uses = [{ ingredient_id: g.id, item_id: sugar.id, amount: 2 }];
+  assert.strictEqual((await call('POST', `/api/recipes/${r.id}/cooked`, { uses }, H2)).status, 404);
+  const done = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses })).body;
+  assert.strictEqual((await getItem(sugar.id)).quantity, 8);
+  assert.strictEqual((await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`, undefined, H2)).status, 404);
+  await call('POST', `/api/items/${sugar.id}/consume`, { quantity: 1 }); // used elsewhere afterwards
+  const undone = (await call('POST', `/api/recipes/cooked/${done.cooked_id}/undo`)).body;
+  assert.strictEqual(undone.restored.length, 0);
+  assert.strictEqual(undone.skipped.length, 1);
+  assert.strictEqual((await getItem(sugar.id)).quantity, 7);
+  // Items outside the household are refused as not found, not changed.
+  const other = (await addItem({ name: 'Other ck', quantity: 5, unit: '' }, H2)).body;
+  const sneaky = (await call('POST', `/api/recipes/${r.id}/cooked`, { uses: [{ ingredient_id: g.id, item_id: other.id, amount: 1 }] })).body;
+  assert.strictEqual(sneaky.results[0].status, 'not_found');
+  assert.strictEqual((await getItem(other.id, H2)).quantity, 5);
+});

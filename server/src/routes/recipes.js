@@ -1,6 +1,7 @@
 const express = require('express');
 const recipes = require('../recipes');
 const trips = require('../trips');
+const cooked = require('../cooked');
 const { requirePermission } = require('../permissions');
 const { log } = require('../logger');
 
@@ -108,6 +109,32 @@ router.post('/:id/ingredients/:ingId/link', requirePermission('items:write'), (r
     return res.status(404).json({ error: 'Ingredient not found' });
   }
   res.json({ ok: true, item_key: key });
+});
+
+// POST /api/recipes/:id/cooked?scale=2 - "Cooked it": takes what was used out
+// of inventory. Body { uses: [{ ingredient_id, item_id, amount, include? }] },
+// amount in the ingredient's own (scaled) unit. ?dry=1 previews without
+// changing anything. Returns { results, cooked_id }.
+router.post('/:id/cooked', requirePermission('items:write'), (req, res) => {
+  const r = found(req, res);
+  if (!r) return;
+  const f = recipes.scaleFactor(r, req.query);
+  if (f.error) return res.status(400).json({ error: f.error });
+  const uses = Array.isArray(req.body && req.body.uses) ? req.body.uses : [];
+  if (uses.some((u) => !u || !Number.isInteger(Number(u.item_id)) || !Number.isInteger(Number(u.ingredient_id)) || !(Number(u.amount) >= 0))) {
+    return res.status(400).json({ error: 'Each use needs an ingredient, an item and an amount.' });
+  }
+  const dry = req.query.dry === '1';
+  const out = cooked.run(req.householdId, r, uses, { apply: !dry, username: req.username, scale: f.factor });
+  if (!dry) log(`RECIPE COOKED "${r.title}" x${f.factor}: ${out.results.filter((x) => x.status === 'ok').length} item(s) updated by ${req.username} (household ${req.householdId})`);
+  res.json(out);
+});
+
+// POST /api/recipes/cooked/:cookedId/undo - puts back what that cook took.
+router.post('/cooked/:cookedId/undo', requirePermission('items:write'), (req, res) => {
+  const out = cooked.undo(req.householdId, Number(req.params.cookedId), req.username);
+  if (!out) return res.status(404).json({ error: 'Not found' });
+  res.json(out);
 });
 
 // POST /api/recipes/:id/ingredients/:ingId/sub - body { note }: what you used
