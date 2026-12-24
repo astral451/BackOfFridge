@@ -15,11 +15,14 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .how{font-size:.82rem;color:var(--muted);margin:8px 2px 12px;min-height:3.4em}
 .rows{display:flex;flex-direction:column;gap:6px}
 .wrap{position:relative;border-radius:12px;overflow:hidden;background:var(--surface)}
-.under{position:absolute;inset:0;display:flex;justify-content:space-between}
-.under .done{flex:1;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;padding-left:18px;font-weight:700}
-.under .acts{position:absolute;right:0;top:0;bottom:0;display:flex}
-.under .acts button{width:70px;border:0;color:#fff;font-size:.74rem;font-weight:700}
-.t{background:var(--danger)}.e{background:var(--edit)}.b{background:#8a5a10}
+.face{position:relative}
+.under{position:absolute;inset:0}
+.under .acts{position:absolute;top:0;bottom:0;display:flex}
+.under .left{left:0}.under .right{right:0}
+.under .acts button{width:80px;border:0;color:#fff;font-size:.74rem;font-weight:700}
+.under .acts .c{background:var(--accent);color:var(--accent-ink)}
+.more{width:28px;margin:-10px -8px -10px -6px;align-self:stretch;border:0;background:none;color:var(--muted)}
+.e{background:var(--edit)}.b{background:#8a5a10}
 .row{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .row.soon{background-image:linear-gradient(var(--soon),var(--soon))}
 .row.anim{transition:transform .18s ease}
@@ -68,7 +71,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 <script>
 var HOW={
  tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
- swipe:'<b>Swipe right</b> = Consumed. <b>Swipe left</b> = Throw out, Buy, Edit. Fast, but invisible until you know it. Tapping a row does nothing.',
+ swipe:'<b>Swipe right</b> for Consumed, <b>swipe left</b> for Buy and Edit, then tap the button. The <b>⌄ arrow</b> opens all actions, including Throw out. Tapping a row does nothing.',
  sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.',
  both:'<b>Tap a row</b> to see the actions, or <b>swipe</b> once you know them. The tray teaches the swipe.'
 };
@@ -203,8 +206,11 @@ function tap(it){
  openId=openId===it.id?null:it.id;render();
 }
 function swipable(row,under,it){
- var x0,y0,dx=0,base=0,state=null,W=210;
- function move(v,anim){row.classList.toggle('anim',!!anim);row.style.transform=v?'translateX('+v+'px)':'';under.hidden=!v}
+ var x0,y0,dx=0,base=0,state=null,left=under.querySelector('.left'),right=under.querySelector('.right');
+ function move(v,anim){
+  row.classList.toggle('anim',!!anim);row.style.transform=v?'translateX('+v+'px)':'';
+  if(v){under.hidden=false;left.hidden=v<0;right.hidden=v>0}else under.hidden=true;
+ }
  row.addEventListener('pointerdown',function(e){
   if(e.target.closest('button,input'))return;
   x0=e.clientX;y0=e.clientY;state='wait';dx=base;
@@ -216,18 +222,14 @@ function swipable(row,under,it){
    if(Math.abs(mx)<10&&Math.abs(my)<10)return;
    if(Math.abs(my)>Math.abs(mx)){state=null;return}
    state='drag';row.setPointerCapture(e.pointerId);
-   under.querySelector('.done').style.visibility='visible';
   }
-  dx=base+mx;
-  under.querySelector('.done').style.visibility=dx>0?'visible':'hidden';
-  under.querySelector('.acts').hidden=dx>0;
-  move(dx);
+  dx=base+mx;move(dx);
  });
  row.addEventListener('pointerup',function(e){
   if(state==='wait'&&!e.target.closest('button,.sw')){if(base){base=0;move(0,true)}else tap(it)}
   else if(state==='drag'){
-   if(dx>row.offsetWidth*0.4){base=0;move(0,true);finish(it,'Consumed')}
-   else{base=dx<-60?-W:0;move(base,true)}
+   var wl=left.children.length*80,wr=right.children.length*80;
+   base=dx>50?wl:dx<-50?-wr:0;move(base,true);
   }
   state=null;
  });
@@ -238,11 +240,17 @@ function render(){
  items.forEach(function(it){
   var w=el('div','wrap'+(openId===it.id?' open':'')),row=el('div','row'+(it.soon?' soon':'')),main=el('div','main');
   main.append(el('div','name',it.name),el('div','meta',it.meta));
-  row.append(main,stepper(it),el('div','hint',HINT[mode]));
+  var end=el('div','hint',HINT[mode]);
+  if(mode==='swipe'){
+   end=btn('more',openId===it.id?'⌃':'⌄',function(){openId=openId===it.id?null:it.id;render()});
+   end.ariaLabel='Actions for '+it.name;
+  }
+  row.append(main,stepper(it),end);
   if(mode==='swipe'||mode==='both'){
-   var u=el('div','under'),a=el('div','acts');u.hidden=true;
-   a.append(btn('t','Throw out',function(){finish(it,'Threw out');render()}),btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
-   u.append(el('div','done','✓ Consumed'),a);w.append(u,row);swipable(row,u,it);
+   var face=el('div','face'),u=el('div','under'),l=el('div','acts left'),r=el('div','acts right');u.hidden=true;
+   l.append(btn('c','✓ Consumed',function(){finish(it,'Consumed');render()}));
+   r.append(btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
+   u.append(l,r);face.append(u,row);w.append(face);swipable(row,u,it);
   }else{
    w.append(row);
    row.onclick=function(e){if(!e.target.closest('button,.sw'))tap(it)};
@@ -259,6 +267,6 @@ function setMode(m){
 }
 [].forEach.call($('tabs').children,function(b){b.onclick=function(){setMode(b.dataset.m)}});
 $('reset').onclick=function(){setMode(mode)};
-setMode('both');
+setMode('swipe');
 </script>
 </body></html>
