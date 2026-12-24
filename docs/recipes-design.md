@@ -234,3 +234,22 @@ Not done: paste import, ingredient density UI, non-linear scaling rules,
   limited to items in stock, instead of a long list.
 - `sources` JSON is now `[{ item_key, from_qty, from_unit, to_qty, to_unit }]`
   (migration 009's column, new shape; nothing had shipped with the old one).
+
+
+## Prep mode and "Cooked it" (added 2026-12)
+
+- **Prep mode** (`public/prep.js`, "Start prep" on the recipe page): one ingredient
+  at a time. The in-stock items that match are ticked for you, soonest to expire
+  first; "Something else" searches your items. Nothing in stock: look through your
+  items, then "is it in the cabinet and just got missed?" (quick add: name, how
+  many, size, location), then the shopping list (names bought before are suggested
+  by `suggest.js`), skip, or note what you used instead. The plan is kept in
+  localStorage per recipe and scale.
+- **Cooked it** (`server/src/cooked.js`, `POST /api/recipes/:id/cooked`, `?dry=1`
+  previews): the client sends `{ ingredient_id, item_id, amount }` (amount in the
+  recipe's unit). Sized items lose a fraction of a package; fill-level items lower
+  the open one's percent and roll over; counted things lose whole units.
+  A use under 3% of a package is `tiny`: reported and only taken if the cook ticks
+  it. Units that can't be bridged are `cant_compare` and change nothing. Each cook
+  is a `recipe_cooked` row (migration 013) and `POST /api/recipes/cooked/:id/undo`
+  puts it back, leaving any item changed since alone.

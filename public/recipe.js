@@ -394,6 +394,7 @@
   document.getElementById('checkBtn').addEventListener('click', function () {
     runCheck().catch(function (err) { alert(err.message); });
   });
+  document.getElementById('prepBtn').addEventListener('click', function () { window.Prep.open(recipe, factor); });
   document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
   document.getElementById('toListBtn').addEventListener('click', function () {
     var skip = Object.keys(skipped).filter(function (k) { return skipped[k]; }).map(Number);
