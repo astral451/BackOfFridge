@@ -77,3 +77,10 @@ test('quantities read like a cook wrote them', () => {
   assert.deepStrictEqual(u.tidy(4, 'tbsp'), { qty: 0.25, unit: 'cup' });
   assert.deepStrictEqual(u.tidy(0.5, 'tbsp'), { qty: 1.5, unit: 'tsp' });
 });
+
+test('chocolate chips are not treated like milk, and common spices have a density', () => {
+  assert.strictEqual(u.densityFor('Milk Chocolate Chips'), 0.72);
+  assert.strictEqual(u.densityFor('semi-sweet chocolate chips'), 0.72);
+  assert.ok(u.densityFor('ground nutmeg') > 0);
+  assert.strictEqual(u.densityFor('milk'), 1.03);
+});

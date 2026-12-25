@@ -24,6 +24,7 @@
   <main class="recipe-page">
     <h2 id="rTitle" class="recipe-title"></h2>
     <p id="rMeta" class="recipe-meta"></p>
+    <img id="rPhoto" class="recipe-photo" alt="" hidden>
 
     <div class="recipe-controls no-print">
       <div class="scale-row" role="group" aria-label="Scale the recipe">
@@ -34,7 +35,8 @@
         <label class="scale-servings">for <input id="servingsBox" type="text" inputmode="decimal" autocomplete="off" aria-label="Servings wanted"> servings</label>
       </div>
       <div class="recipe-actions">
-        <button type="button" id="checkBtn" class="recipe-primary">Check my inventory</button>
+        <button type="button" id="prepBtn" class="recipe-primary">Start prep</button>
+        <button type="button" id="checkBtn" class="small">Check my inventory</button>
         <button type="button" id="printBtn" class="small">Print / PDF</button>
         <a id="editLink" class="recipe-btn" href="#">Edit</a>
       </div>
@@ -57,6 +59,8 @@
   </main>
   <script src="connection.js"></script>
   <script src="rcommon.js"></script>
+  <script src="suggest.js"></script>
+  <script src="prep.js"></script>
   <script src="recipe.js"></script>
 </body>
 </html>
