@@ -13,4 +13,6 @@ module.exports = [
   { version: 9, name: 'sources_and_product_equiv', up: require('./009_sources_and_product_equiv') },
   { version: 10, name: 'brand_only', up: require('./010_brand_only') },
   { version: 11, name: 'sub_note', up: require('./011_sub_note') },
+  { version: 12, name: 'recipe_images', up: require('./012_recipe_images') },
+  { version: 13, name: 'recipe_cooked', up: require('./013_recipe_cooked') },
 ];
