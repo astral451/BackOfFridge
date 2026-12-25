@@ -98,7 +98,7 @@ the interface announces them.
 |---|---|---|---|
 | **Scanning** (photo, typed or wedge-scanner barcode; "Bought before"; Save & scan next) | Entry point is one button; the card, link-to-earlier-items, and Open Food Facts fill-in are invisible until you try them | Images: scan button, result card, "Bought before" card. Video: scan an item, fix a wrong match, save and scan next | Not written. Feature is shipped. |
 | **Shopping lists** | Not a shipped feature yet; write the entry alongside the feature, not after | TBD with the feature | Placeholder. Waiting on the feature. |
-| **The ⋯ menu** (Consumed, Throw out, Undo, Edit, Track by count/fill level, Buy again, Delete) | Every secondary action is hidden behind one icon on each row | Images: the icon on a row, the open menu. Video: partial consume, undo it, edit a quantity | Not written. Feature is shipped. |
+| **Item actions** (Consumed, Throw out, Undo, Buy, Edit; %/# and Delete; Tap, Swipe or Sheet) | The actions are behind a swipe or a tap on each row | Images: a swiped row, the buttons under a row. Video: partial consume, undo it, edit a quantity | Not written. Feature is shipped. |
 
 Add rows as features ship. Suggested next candidates: Edit dates, locations
 and tags management, At a Glance view, household invites, low-stock

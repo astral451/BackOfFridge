@@ -186,6 +186,10 @@
               <label class="full">Purchased <input type="date" id="f-purchase"></label>
               <input type="text" id="f-notes" placeholder="Notes" class="full" aria-label="Notes">
             </div>
+
+            <!-- Only when editing. For entries that should never have been
+                 logged; used or wasted food is Consumed or Throw out. -->
+            <button type="button" id="deleteItemBtn" class="delete-item-btn" hidden>Delete: added by mistake</button>
           </div>
 
           <div class="card-foot">
@@ -218,6 +222,10 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
+  <!-- A row's buttons (Sheet) and questions (how many, how full, buy). -->
+  <div id="actScrim" class="act-scrim" hidden></div>
+  <div id="actPanel" class="act-panel" role="dialog" aria-modal="true" hidden></div>
+
   <!-- "New item added": someone else added to the trip or the shopping list. -->
   <div id="tripNotice" class="trip-notice" role="alert" hidden>
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
@@ -229,6 +237,7 @@
   </div>
 
   <script src="connection.js"></script>
+  <script src="row-actions.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
