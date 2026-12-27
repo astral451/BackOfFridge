@@ -48,6 +48,10 @@
     }).then(function (me) {
       if (!me || redirectIfNoHousehold(me)) return;
       document.getElementById('whoami').textContent = 'Signed in as ' + me.username;
+      if (me.rowActions) {
+        RowActions.cache(me.rowActions);
+        renderRowActions(me.rowActions);
+      }
       showHousehold(me);
     });
   }
@@ -101,6 +105,45 @@
       .then(renderHousehold)
       .catch(function (err) { alert(err.message); });
   });
+
+  // How a row's actions open on the main list (row-actions.js). Saved to
+  // the account.
+  function renderRowActions(chosen) {
+    var box = document.getElementById('rowActionsChoices');
+    box.textContent = '';
+    Object.keys(RowActions.MODES).forEach(function (mode) {
+      var info = RowActions.MODES[mode];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ra-choice';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(mode === chosen));
+      btn.setAttribute('data-mode', mode);
+      var text = document.createElement('span');
+      var name = document.createElement('b');
+      name.textContent = info.name;
+      var blurb = document.createElement('small');
+      blurb.textContent = info.blurb;
+      text.appendChild(name);
+      text.appendChild(blurb);
+      btn.appendChild(RowActions.art(mode));
+      btn.appendChild(text);
+      btn.addEventListener('click', function () { saveRowActions(mode); });
+      box.appendChild(btn);
+    });
+  }
+
+  function saveRowActions(mode) {
+    var msg = document.getElementById('rowActionsMsg');
+    apiFetch('/auth/preferences', { method: 'PATCH', body: JSON.stringify({ rowActions: mode }) })
+      .then(function () {
+        RowActions.cache(mode);
+        renderRowActions(mode);
+        msg.textContent = 'Saved.';
+      })
+      .catch(function (err) { msg.textContent = 'Not saved: ' + err.message; });
+  }
+  renderRowActions(RowActions.cached());
 
   // Per-browser preference (localStorage, not synced across devices) - the
   // same key the inline no-flash snippet at the top of every page's <head>

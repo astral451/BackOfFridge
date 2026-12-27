@@ -7,39 +7,48 @@
   function at(t) { return t ? ' data-t="' + t + '"' : ''; }
 
   // ----- list screen -----
+  // A row drawn with Swipe, the default way of reaching its actions.
+  // r.swipe: 'right' or 'left' shows the buttons a swipe uncovers. r.tray:
+  // the names of the buttons under the row, opened with the arrow. r.hot:
+  // the one being tapped.
   function row(r) {
-    return '<div class="t-row ' + (r.cls || '') + '"' + at(r.t) + '>' +
+    var body = '<div class="t-row ' + (r.cls || '') + '"' + at(r.t) + '>' +
       '<div class="t-rm"><div class="t-rn">' + r.name + (r.badge ? ' <span class="t-badge' + (r.low ? ' low' : '') + '">' + r.badge + '</span>' : '') + '</div>' +
       (r.meta ? '<div class="t-rmeta"' + at(r.mt) + '>' + r.meta + '</div>' : '') + '</div>' +
-      '<div class="t-sw"><div class="t-st"' + at(r.st) + '><i' + at(r.minus) + '>&minus;</i><i>+</i></div>' +
+      '<div class="t-sw"><div class="t-st"' + at(r.st) + '><i' + at(r.minus) + '>&minus;</i><i class="t-mode"' + at(r.mode) + '>' + (r.fill != null ? '#' : '%') + '</i><i>+</i></div>' +
       (r.edit ? '<div class="t-qedit"' + at('qedit') + '>' + r.edit + '<span class="t-caret"></span><small>%</small></div>' : '<em' + at(r.qt) + '>' + r.qty + '</em>') +
       (r.fill != null ? '<div class="t-track"' + at('track') + '><div style="width:' + r.fill + '%"></div></div>' : '') + '</div>' +
-      '<div class="t-ovf"' + at(r.ot) + '>&#8943;</div>' + (r.menu || '') + '</div>';
+      '<div class="t-ovf"' + at(r.ot) + '>' + (r.tray ? '&#8963;' : '&#8964;') + '</div></div>';
+    if (r.swipe) {
+      var names = r.swipe === 'right' ? ['Consumed', 'Throw out'] : ['Buy', 'Edit'];
+      body = '<div class="t-face t-swiped-' + r.swipe + '"' + at('swipe') + '><div class="t-under">' + names.map(function (n) { return actBtn(n, r.hot); }).join('') + '</div>' + body + '</div>';
+    }
+    if (r.tray) body += '<div class="t-tray"' + at('tray') + '>' + r.tray.map(function (n) { return actBtn(n, r.hot); }).join('') + '</div>';
+    return '<div class="t-wrap' + (r.tray ? ' open' : '') + '">' + body + '</div>';
   }
-  var MILK = function (o) { o = o || {}; return { name: 'Whole milk', meta: 'in 2 days', qty: o.qty || '2 gal', cls: 'soon', badge: 'Soon', t: 'milk', mt: 'milkmeta', ot: 'more', st: 'milkqty', menu: o.menu }; };
+  var ACTIONS = {
+    'Consumed': ['&#10003;', 'consumed', 'ok'], 'Throw out': ['&#128465;', 'throwout', 'bad'],
+    'Undo': ['&#8634;', 'undo', ''], 'Buy': ['&#128722;', 'buy', 'buy'], 'Edit': ['&#9998;', 'edit', 'edit']
+  };
+  function actBtn(name, hot) {
+    var a = ACTIONS[name];
+    return '<span class="t-act ' + a[2] + (hot === name ? ' hot' : '') + '"' + at(a[1]) + '><b>' + a[0] + '</b>' + name + '</span>';
+  }
+  var MILK = function (o) { o = o || {}; return { name: 'Whole milk', meta: 'in 2 days', qty: o.qty || '2 gal', cls: 'soon', badge: 'Soon', t: 'milk', mt: 'milkmeta', ot: 'more', st: 'milkqty', swipe: o.swipe, hot: o.hot }; };
   var EGGS = { name: 'Eggs', meta: 'in 19 days', qty: '12 ct', t: 'eggs' };
   var CHEDDAR = { name: 'Cheddar block', meta: 'in 34 days', qty: '1 lb' };
   var YOGURT = { name: 'Greek yogurt', meta: '3 days ago', qty: '4 ct', cls: 'exp', t: 'yogrow' };
-  var BERRIES = function (o) { o = o || {}; return { name: 'Strawberries', meta: '3 days ago', qty: '1 pack', cls: o.gone ? 'exp gone' : 'exp', t: 'berries', ot: 'more', menu: o.menu }; };
-  var WATER = function (o) { o = o || {}; return { name: 'Bottled water', qty: o.n + ' bottles', t: 'water', st: 'waterst', minus: 'minus', qt: 'waterqty', ot: 'more', menu: o.menu, edit: o.edit }; };
+  var BERRIES = function (o) { o = o || {}; return { name: 'Strawberries', meta: '3 days ago', qty: '1 pack', cls: o.gone ? 'exp gone' : 'exp', t: 'berries', ot: 'more', swipe: o.swipe, tray: o.tray, hot: o.hot }; };
+  var WATER = function (o) { o = o || {}; return { name: 'Bottled water', qty: o.n + ' bottles', t: 'water', st: 'waterst', minus: 'minus', qt: 'waterqty', ot: 'more', swipe: o.swipe, hot: o.hot, edit: o.edit }; };
   var BEANS = { name: 'Canned beans', qty: '6 cans' };
   var PASTA = { name: 'Pasta', qty: '3 boxes' };
   // Orange juice, tracked by count ("1 jug") until pct is given.
   var OJ = function (o) {
     o = o || {};
-    var r = { name: 'Orange juice', meta: 'in 6 days', qty: o.pct != null ? o.pct + '%' : '1 jug', fill: o.pct, t: 'oj', st: 'ojst', minus: 'minus', qt: 'ojqty', ot: 'more', menu: o.menu, edit: o.edit };
+    var r = { name: 'Orange juice', meta: 'in 6 days', qty: o.pct != null ? o.pct + '%' : '1 jug', fill: o.pct, t: 'oj', st: 'ojst', minus: 'minus', qt: 'ojqty', ot: 'more', mode: 'mode', edit: o.edit };
     if (o.pct != null && o.pct < 25) { r.badge = 'Low'; r.low = 1; }
     return r;
   };
-  function menu(withUndo, hot) {
-    var items = ['Throw out', 'Consumed'];
-    if (withUndo) items.push('Undo');
-    items = items.concat(['Edit', 'Track by fill level', 'Buy again', 'Delete']);
-    return '<div class="t-menu"' + at('menu') + '>' + items.map(function (n) {
-      var key = { 'Consumed': 'consumed', 'Undo': 'undo', 'Buy again': 'buyagain', 'Track by fill level': 'track', 'Throw out': 'throwout', 'Edit': 'edit', 'Delete': 'delete' }[n];
-      return '<div' + at(key) + (hot === n ? ' class="hot"' : '') + '>' + n + '</div>';
-    }).join('') + '</div>';
-  }
   // o: rows, chip ('Active' default), search, nav (show the header links)
   function list(o) {
     o = o || {};
@@ -57,16 +66,21 @@
       '<div class="t-rows">' + (o.rows || []).map(row).join('') + '</div>' +
       (o.bubble ? bubble(o.bubble) : '') + '<div class="t-bar"><div class="t-qa"' + at('qa') + '>' + (o.qaText || 'Quick add… milk, 1 gallon, fridge, dairy') + '</div><div class="t-sq sec"' + at('cam') + '>' + CAM + '</div><div class="t-sq"' + at('plus') + '>+</div></div>';
   }
-  // A native-style question box over a list. rows: the list behind it.
-  function dialog(rows, text, val, group) {
-    return list({ rows: rows, group: group }) + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
-      '<div class="t-in t-caret"' + at('dlgin') + '>' + val + '</div><div class="t-acts"><span>Cancel</span><span class="ok">OK</span></div></div>';
-  }
-
-  // A yes/no box over a list (no text field).
-  function confirmBox(rows, text) {
-    return list({ rows: rows }) + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
+  // A native-style yes/no box over a list.
+  function confirmBox(under, text) {
+    return under + '<div class="t-dim"></div><div class="t-dlg"><p>' + text + '</p>' +
       '<div class="t-acts"><span>Cancel</span><span class="ok"' + at('dlgok') + '>OK</span></div></div>';
+  }
+  // The panel that rises from the bottom, over a list.
+  function panel(rows, title, inner, group) {
+    return list({ rows: rows, group: group }) + '<div class="t-dim"></div><div class="t-panel"><h4>' + title + '</h4>' + inner + '<div class="t-pbtn">Cancel</div></div>';
+  }
+  function amountPanel(rows, title, hint, val, button, kind, group) {
+    return panel(rows, title, '<small>' + hint + '</small><div class="t-in t-caret"' + at('dlgin') + '>' + val + '</div><div class="t-pbtn ' + kind + '"' + at('dlgok') + '>' + button + '</div>', group);
+  }
+  // The message with buttons that follows an action.
+  function toast(text, buttons) {
+    return '<div class="t-toast"><span>' + text + '</span>' + buttons.map(function (b) { return '<em' + at('t-' + b.toLowerCase().split(' ')[0]) + '>' + b + '</em>'; }).join('') + '</div>';
   }
 
   // ----- Manage Locations page -----
@@ -100,7 +114,8 @@
       '<div class="t-qty"' + at('qty') + '>Qty <span class="t-sb">&minus;</span><span class="t-qv">' + (o.qty || '1') + '</span><span class="t-sb">+</span><span class="t-qunit"' + at('qunit') + '>' + (o.unit || '') + '</span></div></div>' +
       '<div class="t-sec"' + at('where') + '><h5>Where</h5><div class="t-tiles">' + tiles + '</div></div>' +
       '<div class="t-sec"' + at('expsec') + '><h5>Expires <span class="t-seg"><span class="on">Approx</span><span>Exact date</span></span></h5><div class="t-exp">' + (o.summary || '') + '</div><div class="t-grid">' + chips + '</div></div>' +
-      '<div class="t-details"><div class="t-field' + (o.unit ? '' : ' ph') + '"' + at('unit') + '>' + (o.unit ? o.unit : 'Unit') + (o.unitCaret ? '<span class="t-caret"></span>' : '') + '</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
+      '<div class="t-details' + (o.del ? ' short' : '') + '"><div class="t-field' + (o.unit ? '' : ' ph') + '"' + at('unit') + '>' + (o.unit ? o.unit : 'Unit') + (o.unitCaret ? '<span class="t-caret"></span>' : '') + '</div><div class="t-field">Perishable</div><div class="t-field ph">Tag</div><div class="t-field ph">Notes</div></div>' +
+      (o.del ? '<div class="t-delbtn"' + at('delete') + '>Delete: added by mistake</div>' : '') +
       '<div class="t-foot"><div class="t-save"' + at('save') + '>' + (o.saveLabel || 'Save') + '</div>' + (o.saveLabel ? '' : '<div class="t-save alt">Save &amp; scan next</div>') + '</div></div>';
   }
   function camera() {
@@ -175,44 +190,44 @@
       steps: [
         { t: 'minus', tap: 1, title: 'Used one? Tap −', body: 'Each tap on − marks one as used. Tap it for a single bottle.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 40 }), BEANS, PASTA] }); } },
         { t: 'waterqty', title: 'The count drops by one', body: '40 bottles becomes 39. Tapping − is quick for one or two, but slow for a case.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } },
-        { t: 'more', title: 'Used a lot? Use the ⋯ button', body: 'Every item has a ⋯ button. It holds everything beyond the + and −: for many at once, start here.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } },
-        { t: 'consumed', tap: 1, title: 'Choose Consumed', body: 'Use it when you ate or used the food. Throw out is for food that went bad, so your history shows what was wasted.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39, menu: menu(false, 'Consumed') }), BEANS, PASTA] }); } },
-        { t: 'dlgin', title: 'Say how many', body: 'A box asks how many. Type 12 to take a case off the count. Leave the number to use them all.', html: function () { return dialog([WATER({ n: 39 }), BEANS, PASTA], 'How many "Bottled water" to mark as consumed? (39 on hand)', '12', 'Pantry'); } },
-        { t: 'waterqty', title: 'The count matches', body: '39 bottles minus 12 leaves 27. When the last one is marked consumed, the item leaves the Active list.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27 }), BEANS, PASTA] }); } },
-        { t: 'undo', tap: 1, title: 'Made a mistake? Undo', body: 'Open ⋯ again and choose Undo. It reverses your most recent change to that item, one step back.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27, menu: menu(true, 'Undo') }), BEANS, PASTA] }); } },
+        { t: 'swipe', title: 'Used a lot? Swipe right', body: 'Slide the row to the right. Consumed and Throw out appear behind it.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39, swipe: 'right' }), BEANS, PASTA] }); } },
+        { t: 'consumed', tap: 1, title: 'Tap Consumed', body: 'Use it when you ate or used the food. Throw out is for food that went bad, so your history shows what was wasted.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39, swipe: 'right', hot: 'Consumed' }), BEANS, PASTA] }); } },
+        { t: 'dlgin', title: 'Say how many', body: 'A panel asks how many. Type 12 to take a case off the count. Leave the number to use them all.', html: function () { return amountPanel([WATER({ n: 39 }), BEANS, PASTA], 'Consume how many "Bottled water"?', 'bottles (39 on hand)', '12', 'Consume 12', 'ok', 'Pantry'); } },
+        { t: 'waterqty', title: 'The count matches', body: '39 bottles minus 12 leaves 27. When the last one is consumed, the item leaves the Active list.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27 }), BEANS, PASTA] }); } },
+        { t: 't-undo', tap: 1, title: 'Made a mistake? Undo', body: 'A message offers Undo for a few seconds. After that, the arrow at the end of the row has Undo too.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 27 }), BEANS, PASTA] }) + toast('Consumed 12 &times; Bottled water', ['Undo']); } },
         { t: 'waterqty', title: 'Back where it was', body: 'The 12 are back, and the change is recorded in the item history.', html: function () { return list({ group: 'Pantry', rows: [WATER({ n: 39 }), BEANS, PASTA] }); } }
       ] },
     { id: 'fill-level', title: 'Use things by percent', blurb: 'For what you use a bit at a time: juice, dog food, a bag of flour.',
       intro: 'Some things are not used up one at a time. A carton of juice or a bin of dog food is easier to describe as a percentage left.',
       steps: [
         { t: 'ojqty', title: 'A count does not fit', body: 'Orange juice shows as 1 jug, but you drink it bit by bit. A count cannot show how much is left.', html: function () { return list({ rows: [OJ(), EGGS, CHEDDAR] }); } },
-        { t: 'more', title: 'Open the ⋯ menu', body: 'Switching an item to percent starts from its ⋯ button.', html: function () { return list({ rows: [OJ(), EGGS, CHEDDAR] }); } },
-        { t: 'track', tap: 1, title: 'Choose Track by fill level', body: 'This changes the item from a count to a percentage. Track by count in the same menu switches it back.', html: function () { return list({ rows: [OJ({ menu: menu(false, 'Track by fill level') }), EGGS, CHEDDAR] }); } },
-        { t: 'dlgin', title: 'Say how full it is', body: 'A box asks roughly how full it is right now, from 0 to 100. Type 60 for a bit more than half.', html: function () { return dialog([OJ(), EGGS, CHEDDAR], 'Roughly how full is "Orange juice" right now? (0-100%)', '60'); } },
+        { t: 'mode', tap: 1, title: 'Tap the % button', body: 'It sits between − and +. It changes the item from a count to a percentage, and then shows # to switch back.', html: function () { return list({ rows: [OJ(), EGGS, CHEDDAR] }); } },
+        { t: 'dlgin', title: 'Say how full it is', body: 'Tap 100%, 75%, 50% or 25%, or type any number from 0 to 100. Type 60 for a bit more than half.', html: function () { return panel([OJ(), EGGS, CHEDDAR], 'How full is the open "Orange juice"?', '<div class="t-pcts"><span>100%</span><span>75%</span><span>50%</span><span>25%</span></div><small>Or type it (0-100%).</small><div class="t-in t-caret"' + at('dlgin') + '>60</div><div class="t-pbtn ok">Set 60%</div>'); } },
         { t: 'ojqty', title: 'Now it shows a percent', body: 'The row shows 60% and a bar that fills to match.', html: function () { return list({ rows: [OJ({ pct: 60 }), EGGS, CHEDDAR] }); } },
         { t: 'minus', tap: 1, title: 'Tap − to use some', body: 'Each tap on − takes off 10%. Tap + to add 10% back.', html: function () { return list({ rows: [OJ({ pct: 60 }), EGGS, CHEDDAR] }); } },
         { t: 'ojqty', title: '60% becomes 50%', body: 'Good for a glass or two. For a bigger change, set the percent directly.', html: function () { return list({ rows: [OJ({ pct: 50 }), EGGS, CHEDDAR] }); } },
         { t: 'qedit', title: 'Tap the percent to type it', body: 'Tap the number on the row, type what is left, for example 20, then press Done. One step instead of tapping − three times.', html: function () { return list({ rows: [OJ({ pct: 50, edit: '20' }), EGGS, CHEDDAR] }); } },
         { t: 'oj', title: 'Low stock shows up', body: 'The row now says 20%. Below 25% it is flagged Low. Tapping − at 10% or less finishes this carton.', html: function () { return list({ rows: [OJ({ pct: 20 }), EGGS, CHEDDAR] }); } }
       ] },
-    { id: 'menu-actions', title: 'The ⋯ menu: throw out, edit, delete', blurb: 'Waste, fix a mistake, or remove an item.',
-      intro: 'The ⋯ button on every row holds the actions that are not a simple tap on + or −. Here are the three you will use most besides Consumed.',
+    { id: 'menu-actions', title: 'Throw out, edit, delete', blurb: 'Waste, fix a mistake, or remove an item.',
+      intro: 'Swipe a row, or tap the arrow at the end of it, to reach everything that is not a simple tap on + or −.',
       steps: [
-        { t: 'menu', title: 'Every action lives here', body: 'Consumed and Throw out use food up. Edit fixes the details. Track by fill level switches to percent. Buy again restocks, and Delete removes the item.', html: function () { return list({ rows: [BERRIES({ menu: menu(false) }), EGGS, CHEDDAR] }); } },
-        { t: 'throwout', tap: 1, title: 'Food went bad? Throw out', body: 'These strawberries are past their date. Choose Throw out. If you have more than one it asks how many, and with one it just does it.', html: function () { return list({ rows: [BERRIES({ menu: menu(false, 'Throw out') }), EGGS, CHEDDAR] }); } },
-        { t: 'grp', title: 'It leaves your active list', body: 'Thrown out and consumed are recorded differently, so your history can show what was wasted.', html: function () { return list({ rows: [EGGS, CHEDDAR], stats: '8 active · 1 expiring soon · 0 expired' }); } },
+        { t: 'tray', title: 'Everything is behind the arrow', body: 'Tap the arrow at the end of a row. Consumed and Throw out use food up, Buy restocks, and Edit fixes the details. Tap the arrow again to close.', html: function () { return list({ rows: [BERRIES({ tray: ['Consumed', 'Throw out', 'Buy', 'Edit'] }), EGGS, CHEDDAR] }); } },
+        { t: 'throwout', tap: 1, title: 'Food went bad? Throw out', body: 'These strawberries are past their date. Swipe the row right and tap Throw out. If you have more than one it asks how many, and with one it just does it.', html: function () { return list({ rows: [BERRIES({ swipe: 'right', hot: 'Throw out' }), EGGS, CHEDDAR] }); } },
+        { t: 'grp', title: 'It leaves your active list', body: 'Thrown out and consumed are recorded differently, so your history can show what was wasted.', html: function () { return list({ rows: [EGGS, CHEDDAR], stats: '8 active · 1 expiring soon · 0 expired' }) + toast('Threw out Strawberries', ['Undo', 'Add to list']); } },
         { t: 'chipall', tap: 1, title: 'See it again with All', body: 'Tap All to include items that are used up or thrown out.', html: function () { return list({ rows: [EGGS, CHEDDAR], stats: '8 active · 1 expiring soon · 0 expired' }); } },
-        { t: 'berries', title: 'Used-up items appear faded', body: 'The strawberries are still there, greyed out. Open ⋯ on one and choose Undo if you threw it out by mistake.', html: function () { return list({ chip: 'All', rows: [EGGS, CHEDDAR, BERRIES({ gone: 1 })] }); } },
-        { t: 'edit', tap: 1, title: 'Wrong detail? Edit', body: 'Typo in the name, wrong location or expiration? Open ⋯ on the item and choose Edit.', html: function () { return list({ rows: [EGGS, CHEDDAR].map(function (r, i) { return i === 0 ? Object.assign({}, r, { ot: 'more', menu: menu(false, 'Edit') }) : r; }) }); } },
+        { t: 'undo', tap: 1, title: 'Used-up items appear faded', body: 'The strawberries are still there, greyed out. Tap the arrow and choose Undo if you threw them out by mistake.', html: function () { return list({ chip: 'All', rows: [EGGS, CHEDDAR, BERRIES({ gone: 1, tray: ['Undo', 'Buy', 'Edit'], hot: 'Undo' })] }); } },
+        { t: 'edit', tap: 1, title: 'Wrong detail? Edit', body: 'Typo in the name, wrong location or expiration? Swipe the row left and tap Edit.', html: function () { return list({ rows: [Object.assign({}, EGGS, { swipe: 'left', hot: 'Edit' }), CHEDDAR] }); } },
         { t: 'save', tap: 1, title: 'Change it and save', body: 'The same card opens, filled in and titled Edit item. Fix what is wrong, then tap Save changes.', html: function () { return card({ title: 'Edit item', saveLabel: 'Save changes', name: 'Eggs', qty: '12', unit: 'ct', loc: 'Fridge', summary: 'Expires in 19 days' }); } },
-        { t: 'delete', tap: 1, title: 'Added by mistake? Delete', body: 'Delete is for entries that should never have been there. Open ⋯ and choose Delete.', html: function () { return list({ rows: [EGGS, CHEDDAR].map(function (r, i) { return i === 1 ? Object.assign({}, r, { ot: 'more', menu: menu(false, 'Delete') }) : r; }) }); } },
-        { t: 'dlgok', title: 'Confirm it', body: 'A box asks you to be sure, since deleting removes the item from your list. If the food was wasted, use Throw out instead so it shows in your history.', html: function () { return confirmBox([EGGS, CHEDDAR], 'Delete "Cheddar block"?'); } }
+        { t: 'delete', tap: 1, title: 'Added by mistake? Delete', body: 'Delete is for entries that should never have been there. It is at the bottom of the Edit card.', html: function () { return card({ title: 'Edit item', saveLabel: 'Save changes', del: 1, name: 'Cheddar block', qty: '1', unit: 'lb', loc: 'Fridge', summary: 'Expires in 34 days' }); } },
+        { t: 'dlgok', title: 'Confirm it', body: 'A box asks you to be sure, since deleting removes the item from your list. If the food was wasted, use Throw out instead so it shows in your history.', html: function () { return confirmBox(card({ title: 'Edit item', saveLabel: 'Save changes', del: 1, name: 'Cheddar block', qty: '1', unit: 'lb', loc: 'Fridge' }), 'Delete "Cheddar block"?'); } }
       ] },
     { id: 'buy-again', title: 'Buy it again', blurb: 'Restock something without retyping it.',
       intro: 'When you buy something you have bought before, start from the old item instead of typing it all again.',
       steps: [
-        { t: 'more', title: 'Open the ⋯ menu', body: 'Find the item you bought again and tap its ⋯ button.', html: function () { return list({ rows: [MILK(), EGGS, CHEDDAR] }); } },
-        { t: 'buyagain', tap: 1, title: 'Choose Buy again', body: 'It starts a new purchase from this item.', html: function () { return list({ rows: [MILK({ menu: menu(false, 'Buy again') }), EGGS, CHEDDAR] }); } },
+        { t: 'swipe', title: 'Swipe left', body: 'Find the item you bought again and slide its row to the left.', html: function () { return list({ rows: [MILK({ swipe: 'left' }), EGGS, CHEDDAR] }); } },
+        { t: 'buy', tap: 1, title: 'Tap Buy', body: 'Buy covers both: something you need, and something you have just bought.', html: function () { return list({ rows: [MILK({ swipe: 'left', hot: 'Buy' }), EGGS, CHEDDAR] }); } },
+        { t: 'gotit', tap: 1, title: 'Got it? Log the purchase', body: 'Need it puts it on the shopping list. Got it starts a new purchase from this item.', html: function () { return panel([MILK(), EGGS, CHEDDAR], 'Buy "Whole milk"', '<div class="t-two"><span><b>&#128722;</b>Need it: add to list</span><span class="ok"' + at('gotit') + '><b>&#129534;</b>Got it: log purchase</span></div>'); } },
         { t: 'expsec', title: 'The card is filled in', body: 'Name, location and how many you bought last time are already there. The expiration is blank, because it changes with every purchase.', html: function () { return card({ name: 'Whole milk', qty: '2', loc: 'Fridge' }); } },
         { t: 'chip-1w', tap: 1, title: 'Set the new expiration', body: 'Tap roughly when this one expires.', html: function () { return card({ name: 'Whole milk', qty: '2', loc: 'Fridge', chip: '1 wk', summary: 'Expires in 1 week' }); } },
         { t: 'save', tap: 1, title: 'Tap Save', body: 'Change anything that is different this time first, such as the quantity.', html: function () { return card({ name: 'Whole milk', qty: '2', loc: 'Fridge', chip: '1 wk', summary: 'Expires in 1 week' }); } },
@@ -243,7 +258,7 @@
     '<div class="tut-dots" id="dots"></div>' +
     '<div class="tut-phone"><div class="tut-screen" id="screen"><div class="tut-content" id="content"></div><div class="tut-ring" id="ring"></div><div class="tut-tap" id="tap"></div></div></div></div>' +
     '<h2 class="tut-h2">Step by step</h2><ol class="tut-steps" id="steps"></ol>' +
-    '<p class="tut-note">The pictures are drawn to match the app, with made-up items.</p>' +
+    '<p class="tut-note">The pictures are drawn to match the app, with made-up items. Item actions are shown with Swipe; see <a href="help.html#item-actions">the other ways</a>.</p>' +
     '<div class="tut-nav" id="tutNav"></div>';
 
   var dots = $('dots'), steps = $('steps');

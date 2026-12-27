@@ -61,6 +61,14 @@
     </section>
 
     <section class="settings-section">
+      <h2 id="rowActionsHeading">Item actions</h2>
+      <p class="settings-desc">How you reach Consumed, Throw out, Buy and Edit on the main list. Saved to your account, so it follows you to any device.</p>
+      <div id="rowActionsChoices" role="radiogroup" aria-labelledby="rowActionsHeading"></div>
+      <p class="settings-desc" id="rowActionsMsg" role="status"></p>
+      <a href="help.html#item-actions">See how each one works &rarr;</a>
+    </section>
+
+    <section class="settings-section">
       <h2>Appearance</h2>
       <p class="settings-desc">Auto matches your browser or device's own light/dark setting.</p>
       <div class="chip-row" id="themeChips">
@@ -72,6 +80,7 @@
   </main>
 
   <script src="connection.js"></script>
+  <script src="row-actions.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

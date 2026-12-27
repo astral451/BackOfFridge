@@ -27,8 +27,8 @@ purchase card, tap **+ New** and type the name.
 1. Tap **Delete** next to it and confirm.
 2. If any item still uses the location, it isn't deleted. The message says
    how many items do, for example `2 item(s) still use "Pantry". Move or
-   delete them first.` Move those items to another location (**⋯**, then
-   **Edit**), or delete them, then try again.
+   delete them first.` Move those items to another location (**Edit** on the
+   item), or delete them, then try again.
 
 ## Use locations
 

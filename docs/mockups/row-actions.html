@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BackOfFridge row actions</title>
+<meta name="claude:search" content="Interactive mockup of an inventory list, comparing ways to replace a row's overflow menu: a tap-to-open action tray, swipe gestures, a bottom sheet, and swipe plus tray. Includes a count or percent toggle on the plus and minus stepper. Sample data only.">
+<style>
+:root{--bg:#faf6ef;--surface:#fff;--surface-2:#f1ead9;--border:#e1d6bf;--text:#2c2418;--muted:#8a7c62;--accent:#4f7942;--accent-ink:#f5f9ef;--danger:#a3312c;--edit:#5d6b7a;--soon:rgba(198,138,26,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#1b2430;--surface:#232e3d;--surface-2:#161e28;--border:#2c3948;--text:#e7eef2;--muted:#7f92a1;--accent:#6fd6e0;--accent-ink:#0c2126;--danger:#e85d5d;--edit:#9db0c0;--soon:rgba(232,163,61,.12)}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:430px;padding:14px 14px 110px;background:var(--bg);color:var(--text);font:15px/1.35 "Work Sans",system-ui,sans-serif}
+h1{font-size:1.1rem;margin:0 0 8px}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface-2);padding:4px;border-radius:10px}
+.tabs button{border:0;background:none;border-radius:7px;padding:7px 2px;font-size:.78rem;font-weight:600;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--text)}
+.how{font-size:.82rem;color:var(--muted);margin:8px 2px 12px;min-height:3.4em}
+.rows{display:flex;flex-direction:column;gap:6px}
+.wrap{position:relative;border-radius:12px;overflow:hidden;background:var(--surface)}
+.face{position:relative}
+.under{position:absolute;inset:0}
+.under .acts{position:absolute;top:0;bottom:0;display:flex}
+.under .left{left:0}.under .right{right:0}
+.under .acts button{width:80px;border:0;color:#fff;font-size:.74rem;font-weight:700}
+.under .acts .c{background:var(--accent);color:var(--accent-ink)}
+.under .acts .t{background:var(--danger)}
+.wide.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.wide.bad{background:var(--danger);border-color:var(--danger);color:#fff}
+.more{width:28px;margin:-10px -8px -10px -6px;align-self:stretch;border:0;background:none;color:var(--muted)}
+.e{background:var(--edit)}.b{background:#8a5a10}
+.row{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row.soon{background-image:linear-gradient(var(--soon),var(--soon))}
+.row.anim{transition:transform .18s ease}
+.main{flex:1;min-width:0}.name{font-weight:600}.meta{font-size:.74rem;color:var(--muted)}
+.hint{color:var(--muted);font-size:.8rem;width:10px}
+.sw{width:132px;flex:none;display:flex;flex-direction:column;align-items:center;align-self:stretch;justify-content:center;margin:-10px 0;padding:8px 4px 2px;cursor:default}
+.stepper{display:flex;gap:8px;background:var(--bg);border-radius:9px;padding:4px}
+.stepper button{width:30px;height:30px;border:0;border-radius:7px;background:var(--surface-2);color:var(--accent);font-weight:700;font-size:1rem}
+.stepper button.mode{background:none;border:1px dashed var(--border);color:var(--muted);font-size:.85rem}
+.amt{width:100%;min-height:36px;border:0;background:none;padding:5px 4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.val{font:.8rem ui-monospace,monospace;text-decoration:underline dotted;text-underline-offset:3px}
+.qe{display:flex;align-items:center;justify-content:center;gap:4px;min-height:36px;font-size:.75rem;color:var(--muted)}
+.qe input{width:68px;font-size:16px;text-align:center;border:1px solid var(--accent);border-radius:6px;padding:3px;background:var(--bg);color:var(--text)}
+.track{display:block;width:100%;height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden}.track i{display:block;height:100%;background:var(--accent)}
+.tray{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border:1px solid var(--border);border-top:0;border-radius:0 0 12px 12px;background:var(--surface-2);position:relative}
+.wrap.open .row{border-radius:12px 12px 0 0}
+.act{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:8px 2px;font-size:.74rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px}
+.act span{font-size:1.15rem;line-height:1}
+.act.go{color:var(--accent)}.act.no{color:var(--danger)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:5}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:430px;background:var(--surface);border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+.sheet h2{font-size:1rem;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.grid .act{padding:14px 4px;font-size:.85rem;background:var(--bg)}
+.wide{width:100%;margin-top:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg);padding:11px;font-weight:600}
+.wide.no{color:var(--danger);border-color:var(--danger);background:none;margin-top:22px}
+.field{display:block;font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.field input{display:block;width:100%;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));max-width:406px;margin:0 auto;background:var(--text);color:var(--bg);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;z-index:4;font-size:.85rem}
+.toast span{flex:1}.toast button{border:1px solid currentColor;background:none;border-radius:8px;padding:6px 9px;font-weight:700;font-size:.78rem}
+.sh2{font-size:1rem;margin:12px 0 0}
+.choice{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surface);border:2px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px}
+.choice[aria-checked=true]{border-color:var(--accent)}
+.choice b{display:block}.choice small{display:block;color:var(--muted);font-size:.8rem}
+.art{display:block;position:relative;flex:none;width:112px;height:80px;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+.art i{position:absolute;display:block;border-radius:4px}
+.art .r{left:8px;width:94px;top:12px;height:20px;background:var(--surface);border:1px solid var(--border)}
+.art .r::before{content:'';position:absolute;left:7px;top:7px;width:34px;height:4px;border-radius:2px;background:var(--muted)}
+.art .dot{width:16px;height:16px;border-radius:50%;background:var(--accent);opacity:0;left:40px;top:15px;z-index:2}
+.art .k{height:18px;width:20px;top:36px;background:var(--surface-2);border:1px solid var(--muted)}
+.art.m-tray .dot,.art.m-sheet .dot{animation:tap 4s infinite}
+.art.m-tray .k{animation:drop 4s infinite}
+.art .u{top:12px;height:20px;width:17px;border-radius:0}
+.art.m-swipe .r.one{animation:slide 6s infinite}.art.m-swipe .dot{animation:finger 6s infinite}
+.art .panel{left:0;right:0;bottom:0;height:40px;background:var(--surface-2);border-top:1px solid var(--muted);border-radius:8px 8px 0 0;animation:rise 4s infinite}
+.art .panel i{width:44px;height:13px;background:var(--surface);border:1px solid var(--muted)}
+@keyframes tap{0%,10%{opacity:0;transform:scale(1.4)}18%,26%{opacity:.7;transform:scale(1)}36%,100%{opacity:0}}
+@keyframes drop{0%,25%{opacity:0;transform:translateY(-10px)}38%,85%{opacity:1;transform:none}95%,100%{opacity:0}}
+@keyframes rise{0%,25%{transform:translateY(100%)}40%,85%{transform:none}95%,100%{transform:translateY(100%)}}
+@keyframes slide{0%,8%{transform:none}22%,40%{transform:translateX(34px)}50%,58%{transform:none}72%,90%{transform:translateX(-34px)}100%{transform:none}}
+@keyframes finger{0%,3%{opacity:0;transform:none}8%{opacity:.7}22%{opacity:.7;transform:translateX(34px)}30%,52%{opacity:0;transform:none}58%{opacity:.7}72%{opacity:.7;transform:translateX(-34px)}80%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.art *{animation:none!important}.art.m-swipe .r.one{transform:translateX(34px)}}
+.help{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px}
+.help h3{margin:0 0 8px;font-size:.95rem}.help .art{margin:0 auto;zoom:1.8}.help ol{margin:8px 0 0;padding-left:20px;font-size:.88rem}
+.reset{margin-top:14px;border:0;background:none;color:var(--muted);text-decoration:underline;font-size:.82rem}
+</style></head><body>
+<h1>Replacing the ⋯ menu</h1>
+<div class="tabs" role="tablist" id="tabs">
+<button role="tab" data-m="tray">A · Tap</button>
+<button role="tab" data-m="swipe">B · Swipe</button>
+<button role="tab" data-m="sheet">C · Sheet</button>
+<button role="tab" data-m="settings">Settings</button>
+</div>
+<div id="listView">
+<p class="how" id="how"></p>
+<div class="rows" id="rows"></div>
+<button class="reset" id="reset">Reset the sample items</button>
+</div>
+<div id="settingsView" hidden>
+<h2 class="sh2">Item actions</h2>
+<p class="how">How you reach Consumed, Throw out, Buy and Edit. Saved to your account, so it follows you to any device.</p>
+<div id="choices" role="radiogroup" aria-label="Item actions"></div>
+<button class="wide" id="helpBtn">See how each one works →</button>
+<button class="wide go" id="tryBtn">Try it on the list</button>
+</div>
+<div id="helpView" hidden>
+<button class="reset" id="backBtn">← Back to Settings</button>
+<h2 class="sh2">Help: item actions</h2>
+<div id="helps"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
+<script>
+var HOW={
+ tray:'<b>Tap a row</b> and its actions open underneath. Four buttons side by side instead of eight stacked. Nothing hidden.',
+ swipe:'<b>Swipe right</b> for Consumed or Throw out, <b>swipe left</b> for Buy and Edit, then tap the button. The <b>⌄ arrow</b> opens all actions. Tapping a row does nothing.',
+ sheet:'<b>Tap a row</b> for a sheet at the bottom: big targets in thumb reach, and it never runs off the screen.'
+};
+var HINT={tray:'⌄',swipe:'',sheet:'›'};
+var START=[
+ {id:1,name:'Oat milk',meta:'fridge · dairy · in 2 days',soon:true,fill:true,qty:1,pct:40},
+ {id:2,name:'Greek yogurt',meta:'fridge · dairy · in 9 days',qty:3,unit:'cups'},
+ {id:3,name:'Spinach',meta:'fridge · produce · expires today',soon:true,qty:1,unit:'bag'},
+ {id:4,name:'Frozen peas',meta:'chest freezer',qty:2,unit:'bags'},
+ {id:5,name:'Bottled water',meta:'pantry',qty:40,unit:'bottles'},
+ {id:6,name:'Dog food',meta:'garage · pets',fill:true,qty:1,pct:70}
+];
+var items,mode='both',openId=null,timer;
+function clone(x){return JSON.parse(JSON.stringify(x))}
+function $(i){return document.getElementById(i)}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(cls,text,fn){var b=el('button',cls,text);b.type='button';if(fn)b.onclick=function(ev){ev.stopPropagation();fn()};return b}
+
+function toast(msg,actions){
+ var t=$('toast');t.innerHTML='';t.append(el('span','',msg));
+ (actions||[]).forEach(function(a){t.append(btn('',a[0],a[1]))});
+ t.hidden=false;clearTimeout(timer);timer=setTimeout(function(){t.hidden=true},6000);
+}
+function change(msg,fn,it){
+ var before=clone(items);fn();openId=null;render();
+ var acts=[['Undo',function(){items=before;render();$('toast').hidden=true}]];
+ if(it&&!items.some(function(x){return x.id===it.id}))
+  acts.push(['Add to list',function(){toast(it.name+' added to the shopping list.')}]);
+ toast(msg,acts);
+}
+function use(it,n,verb){
+ change(verb+' '+(it.fill&&it.qty<=1?'':n+' × ')+it.name,function(){
+  it.qty-=n;if(it.qty<=0)items=items.filter(function(x){return x!==it});else if(it.fill)it.pct=100;
+ },it);
+}
+function finish(it,verb){
+ if(it.qty<=1)return use(it,1,verb);
+ var out=verb!=='Consumed',word=out?'Throw out':'Consume';
+ sheet(word+' how many '+it.name+'?',function(s){
+  var l=el('label','field',(it.unit||'')+' ('+it.qty+' on hand)'),i=el('input');
+  i.type='number';i.inputMode='decimal';i.min=0;i.max=it.qty;i.value=it.qty;l.append(i);
+  var go=btn('wide '+(out?'bad':'go'),word+' '+it.qty,function(){
+   var n=parseFloat(i.value);if(!(n>0))return;closeSheet();use(it,Math.min(n,it.qty),verb);
+  });
+  i.oninput=function(){go.textContent=word+' '+i.value};
+  s.append(l,go);
+ });
+}
+function sheet(title,build){
+ var s=$('sheet');s.innerHTML='';s.append(el('h2','',title));build(s);
+ s.append(btn('wide','Cancel',closeSheet));s.hidden=false;$('scrim').hidden=false;
+}
+function closeSheet(){$('sheet').hidden=true;$('scrim').hidden=true}
+$('scrim').onclick=function(){closeSheet();render()};
+
+function buy(it){
+ sheet('Buy '+it.name,function(s){
+  var g=el('div','grid');
+  g.append(action('🛒','Need it: add to list','',function(){closeSheet();toast(it.name+' added to the shopping list.')}));
+  g.append(action('🧾','Got it: log purchase','go',function(){closeSheet();toast('Would open the purchase form, filled in for '+it.name+'.')}));
+  s.append(g);
+ });
+ openId=null;render();
+}
+function edit(it){
+ openId=null;render();
+ sheet('Edit item',function(s){
+  [['Name',it.name],['Location · tag',it.meta]].forEach(function(f){
+   var l=el('label','field',f[0]),i=el('input');i.value=f[1];l.append(i);s.append(l);
+  });
+  s.append(btn('wide','Save changes',function(){closeSheet();toast('Saved.')}));
+  s.append(btn('wide no','Delete: added by mistake',function(){
+   closeSheet();change('Deleted '+it.name,function(){items=items.filter(function(x){return x!==it})});
+  }));
+ });
+}
+function action(icon,label,cls,fn){
+ var b=btn('act '+cls,'',fn);b.append(el('span','',icon),label);return b;
+}
+function actions(it){
+ return [
+  action('✓','Consumed','go',function(){closeSheet();finish(it,'Consumed')}),
+  action('🗑','Throw out','no',function(){closeSheet();finish(it,'Threw out')}),
+  action('🛒','Buy','',function(){buy(it)}),
+  action('✎','Edit','',function(){edit(it)})
+ ];
+}
+function step(it,d){
+ if(it.fill){
+  if(d<0&&it.pct<=10)return use(it,1,'Finished');
+  it.pct=Math.max(0,Math.min(100,it.pct+d*10));render();
+ }else{
+  if(d<0)return use(it,1,'Used');
+  it.qty++;render();
+ }
+}
+function toggle(it){
+ if(it.fill)return change(it.name+' now tracked by count',function(){it.fill=false});
+ sheet('How full is the open '+it.name+'?',function(s){
+  var g=el('div','grid');
+  [100,75,50,25].forEach(function(p){g.append(btn('act',p+'%',function(){
+   closeSheet();change(it.name+' now tracked by fill level',function(){it.fill=true;it.pct=p});
+  }))});
+  s.append(g);
+ });
+}
+function stepper(it){
+ var w=el('div','sw'),s=el('div','stepper');
+ var m=btn('mode',it.fill?'#':'%',function(){toggle(it)});
+ m.title=m.ariaLabel=it.fill?'Track by count':'Track by fill level';
+ s.append(btn('','−',function(){step(it,-1)}),m,btn('','+',function(){step(it,1)}));
+ var a=btn('amt','',function(){quickSet(it,a)});
+ a.title=a.ariaLabel='Type how much of '+it.name+' is left';
+ a.append(el('span','val',it.fill?it.pct+'%'+(it.qty>1?' + '+(it.qty-1)+' full':''):it.qty+' '+(it.unit||'')));
+ if(it.fill){var t=el('span','track'),i=el('i');i.style.width=it.pct+'%';t.append(i);a.append(t)}
+ w.append(s,a);
+ return w;
+}
+function quickSet(it,a){
+ var cur=it.fill?it.pct:it.qty,box=el('div','qe'),i=el('input'),done=false;
+ i.type='number';i.inputMode='decimal';i.min=0;i.value=cur;i.setAttribute('aria-label','How much is left');
+ box.append(i,el('span','',it.fill?'%':(it.unit||'')));a.replaceWith(box);i.focus();i.select();
+ function end(save){
+  if(done)return;done=true;
+  var v=parseFloat(i.value);
+  if(!save||isNaN(v)||v===cur||v<0||(it.fill&&v>100))return box.replaceWith(a);
+  if(v===0)return use(it,it.fill?1:it.qty,'Consumed');
+  change(it.name+' set to '+v+(it.fill?'%':' '+(it.unit||'')),function(){if(it.fill)it.pct=v;else it.qty=v});
+ }
+ i.onkeydown=function(e){if(e.key==='Enter')end(true);else if(e.key==='Escape')end(false)};
+ i.onblur=function(){end(true)};
+}
+function tap(it){
+ if(mode==='swipe')return;
+ if(mode==='sheet')return sheet(it.name,function(s){var g=el('div','grid');actions(it).forEach(function(a){g.append(a)});s.append(g)});
+ openId=openId===it.id?null:it.id;render();
+}
+function swipable(row,under,it){
+ var x0,y0,dx=0,base=0,state=null,left=under.querySelector('.left'),right=under.querySelector('.right');
+ function move(v,anim){
+  row.classList.toggle('anim',!!anim);row.style.transform=v?'translateX('+v+'px)':'';
+  if(v){under.hidden=false;left.hidden=v<0;right.hidden=v>0}else under.hidden=true;
+ }
+ row.addEventListener('pointerdown',function(e){
+  if(e.target.closest('button,input'))return;
+  x0=e.clientX;y0=e.clientY;state='wait';dx=base;
+ });
+ row.addEventListener('pointermove',function(e){
+  if(!state)return;
+  var mx=e.clientX-x0,my=e.clientY-y0;
+  if(state==='wait'){
+   if(Math.abs(mx)<10&&Math.abs(my)<10)return;
+   if(Math.abs(my)>Math.abs(mx)){state=null;return}
+   state='drag';row.setPointerCapture(e.pointerId);
+  }
+  dx=base+mx;move(dx);
+ });
+ row.addEventListener('pointerup',function(e){
+  if(state==='wait'&&!e.target.closest('button,.sw')){if(base){base=0;move(0,true)}else tap(it)}
+  else if(state==='drag'){
+   var wl=left.children.length*80,wr=right.children.length*80;
+   base=dx>50?wl:dx<-50?-wr:0;move(base,true);
+  }
+  state=null;
+ });
+ row.addEventListener('pointercancel',function(){state=null;move(base,true)});
+}
+function render(){
+ var box=$('rows');box.innerHTML='';
+ items.forEach(function(it){
+  var w=el('div','wrap'+(openId===it.id?' open':'')),row=el('div','row'+(it.soon?' soon':'')),main=el('div','main');
+  main.append(el('div','name',it.name),el('div','meta',it.meta));
+  var end=el('div','hint',HINT[mode]);
+  if(mode==='swipe'){
+   end=btn('more',openId===it.id?'⌃':'⌄',function(){openId=openId===it.id?null:it.id;render()});
+   end.ariaLabel='Actions for '+it.name;
+  }
+  row.append(main,stepper(it),end);
+  if(mode==='swipe'){
+   var face=el('div','face'),u=el('div','under'),l=el('div','acts left'),r=el('div','acts right');u.hidden=true;
+   l.append(btn('c','✓ Consumed',function(){render();finish(it,'Consumed')}),btn('t','🗑 Throw out',function(){render();finish(it,'Threw out')}));
+   r.append(btn('b','Buy',function(){buy(it)}),btn('e','Edit',function(){edit(it)}));
+   u.append(l,r);face.append(u,row);w.append(face);swipable(row,u,it);
+  }else{
+   w.append(row);
+   row.onclick=function(e){if(!e.target.closest('button,.sw'))tap(it)};
+  }
+  if(openId===it.id){var t=el('div','tray');actions(it).forEach(function(b){t.append(b)});w.append(t)}
+  box.append(w);
+ });
+}
+var NAMES={tray:['Tap','Tap a row and buttons open under it.'],
+ swipe:['Swipe','Swipe a row for buttons, or tap the arrow.'],
+ sheet:['Sheet','Tap a row and big buttons rise from the bottom.']};
+var STEPS={
+ tray:['Tap an item.','Tap Consumed, Throw out, Buy or Edit.','Tap the item again to close.'],
+ swipe:['Swipe right for Consumed or Throw out.','Swipe left for Buy or Edit.','Or tap the ⌄ arrow for all four.'],
+ sheet:['Tap an item.','Choose a button in the panel at the bottom.','Tap Cancel to close.']
+};
+function art(m){
+ var a=el('span','art m-'+m);a.setAttribute('aria-hidden','true');
+ function add(cls,css,parent){var e=el('i',cls);if(css)e.style.cssText=css;(parent||a).append(e);return e}
+ if(m==='swipe'){
+  [['8px','var(--accent)'],['25px','var(--danger)']].forEach(function(u){add('u','left:'+u[0]+';background:'+u[1])});
+  [['68px','#8a5a10'],['85px','var(--edit)']].forEach(function(u){add('u','left:'+u[0]+';background:'+u[1])});
+ }
+ add('r one');add('r','top:52px');add('dot');
+ if(m==='tray'){a.children[1].hidden=true;[9,33,57,81].forEach(function(x){add('k','left:'+x+'px')})}
+ if(m==='sheet'){var p=add('panel');['8px 8px','58px 8px','8px 24px','58px 24px'].forEach(function(x){var v=x.split(' ');add('','left:'+v[0]+';top:'+v[1],p)})}
+ return a;
+}
+function show(v){
+ ['list','settings','help'].forEach(function(n){$(n+'View').hidden=n!==v});
+ [].forEach.call($('tabs').children,function(b){b.setAttribute('aria-selected',b.dataset.m===(v==='list'?mode:'settings'))});
+ window.scrollTo(0,0);
+}
+function setMode(m){
+ mode=m;openId=null;items=clone(START);closeSheet();$('toast').hidden=true;
+ try{localStorage.setItem('rowActions',m)}catch(e){}
+ $('how').innerHTML=HOW[m];render();choices();show('list');
+}
+function choices(){
+ var box=$('choices');box.innerHTML='';
+ Object.keys(NAMES).forEach(function(m){
+  var b=btn('choice','',function(){mode=m;openId=null;try{localStorage.setItem('rowActions',m)}catch(e){}$('how').innerHTML=HOW[m];render();choices()});
+  b.setAttribute('role','radio');b.setAttribute('aria-checked',m===mode);
+  var t=el('span');t.append(el('b','',NAMES[m][0]),el('small','',NAMES[m][1]));
+  b.append(art(m),t);box.append(b);
+ });
+}
+Object.keys(NAMES).forEach(function(m){
+ var d=el('section','help'),o=el('ol');STEPS[m].forEach(function(x){o.append(el('li','',x))});
+ d.append(el('h3','',NAMES[m][0]),art(m),o);$('helps').append(d);
+});
+[].forEach.call($('tabs').children,function(b){b.onclick=function(){
+ if(b.dataset.m==='settings'){closeSheet();$('toast').hidden=true;choices();show('settings')}else setMode(b.dataset.m);
+}});
+$('reset').onclick=function(){setMode(mode)};
+$('helpBtn').onclick=function(){show('help')};
+$('backBtn').onclick=function(){show('settings')};
+$('tryBtn').onclick=function(){show('list')};
+var saved;try{saved=localStorage.getItem('rowActions')}catch(e){}
+setMode(NAMES[saved]?saved:'swipe');
+</script>
+</body></html>

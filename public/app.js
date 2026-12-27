@@ -41,6 +41,9 @@
   }
 
   var myName = null;
+  // How this person opens a row's actions: 'tap', 'swipe' or 'sheet'
+  // (row-actions.js). The cached value until the account's arrives.
+  var rowMode = RowActions.cached();
 
   function loadWhoAmI() {
     fetch('/api/auth/me').then(function (res) {
@@ -52,6 +55,11 @@
     }).then(function (me) {
       if (!me || redirectIfNoHousehold(me)) return;
       myName = me.username;
+      if (me.rowActions && me.rowActions !== rowMode) {
+        rowMode = me.rowActions;
+        applyFiltersAndRender();
+      }
+      if (me.rowActions) RowActions.cache(me.rowActions);
       document.getElementById('whoami').textContent = 'Signed in as ' + me.username;
       renderShoppingNow();
       loadCurrentTrip().catch(function () {});
@@ -701,6 +709,7 @@
     document.getElementById('sheetTitle').textContent = 'Log a purchase';
     document.querySelector('#itemForm .save-btn').textContent = 'Save';
     document.getElementById('saveNextBtn').hidden = false;
+    document.getElementById('deleteItemBtn').hidden = true;
   }
 
   // Full reset for opening a blank form (the "+" button, and after a
@@ -763,6 +772,7 @@
     document.getElementById('sheetTitle').textContent = 'Edit item';
     document.querySelector('#itemForm .save-btn').textContent = 'Save changes';
     document.getElementById('saveNextBtn').hidden = true;
+    document.getElementById('deleteItemBtn').hidden = false;
     expandMoreFields();
     document.getElementById('itemSheet').scrollIntoView({ behavior: 'smooth' });
     document.getElementById('f-name').focus();
@@ -774,12 +784,11 @@
   // or below 10% finishes that unit (consumes 1): with more left, the
   // server starts the next one at 100%; on the last one the item is used up.
   function quickAdjust(item, delta) {
+    hideToast();
     if (item.tracking_mode === 'fill_level') {
       var current = item.fill_percent != null ? item.fill_percent : 100;
       if (delta < 0 && current <= 10) {
-        apiFetch('/items/' + item.id + '/consume', { method: 'POST', body: JSON.stringify({ quantity: 1 }) })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
+        reduceItem(item, 'consume', { quantity: 1 }, true);
         return;
       }
       var newPct = Math.max(0, Math.min(100, current + delta * 10));
@@ -787,12 +796,7 @@
         .then(refresh)
         .catch(function (err) { alert(err.message); });
     } else if (delta < 0) {
-      apiFetch('/items/' + item.id + '/consume', {
-        method: 'POST',
-        body: JSON.stringify({ quantity: Math.min(1, item.quantity) }),
-      })
-        .then(refresh)
-        .catch(function (err) { alert(err.message); });
+      reduceItem(item, 'consume', { quantity: Math.min(1, item.quantity) }, true);
     } else {
       apiFetch('/items/' + item.id, {
         method: 'PATCH',
@@ -841,9 +845,25 @@
       plusBtn.disabled = true;
     }
 
+    // Between them: switch between counting and fill level.
+    var modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.className = 'mode-btn';
+    modeBtn.textContent = item.tracking_mode === 'fill_level' ? '#' : '%';
+    modeBtn.title = item.tracking_mode === 'fill_level' ? 'Track by count' : 'Track by fill level';
+    modeBtn.setAttribute('aria-label', modeBtn.title);
+    if (item.status === 'active') {
+      modeBtn.addEventListener('click', function () { toggleTracking(item); });
+    } else {
+      modeBtn.disabled = true;
+    }
+
     stepper.appendChild(minusBtn);
+    stepper.appendChild(modeBtn);
     stepper.appendChild(plusBtn);
     wrap.appendChild(stepper);
+    // The whole column is safe to miss in: a tap here never opens the row.
+    wrap.addEventListener('click', function (e) { e.stopPropagation(); });
 
     // Value sits on its own full-width line below the buttons rather than
     // squeezed between them - a long "quantity + unit" combo (e.g.
@@ -938,13 +958,15 @@
         return;
       }
       finished = true;
-      var request = value === 0
-        ? apiFetch('/items/' + item.id + '/consume', { method: 'POST', body: JSON.stringify(isFill ? { quantity: 1 } : {}) })
-        : apiFetch('/items/' + item.id, {
-          method: 'PATCH',
-          body: JSON.stringify(isFill ? { fill_percent: value, recount: true } : { quantity: value, recount: true }),
-        });
-      request.then(refresh).catch(function (err) {
+      hideToast();
+      if (value === 0) {
+        reduceItem(item, 'consume', isFill ? { quantity: 1 } : {}, true);
+        return;
+      }
+      apiFetch('/items/' + item.id, {
+        method: 'PATCH',
+        body: JSON.stringify(isFill ? { fill_percent: value, recount: true } : { quantity: value, recount: true }),
+      }).then(refresh).catch(function (err) {
         alert(err.message);
         refresh();
       });
@@ -970,31 +992,36 @@
     return '';
   }
 
-  // Closes any open row overflow menu - called before opening a new one,
-  // and on any outside click.
-  function closeOverflowMenus() {
-    document.querySelectorAll('.overflow-menu').forEach(function (m) { m.remove(); });
-  }
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('.overflow-btn') || e.target.closest('.overflow-menu')) return;
-    closeOverflowMenus();
-  });
-
-  // Builds the "⋯" menu of secondary actions for one row - everything that
-  // used to be a row of buttons (throw out/consume/undo/edit/track mode/
-  // buy again/delete), now tucked away so the row itself stays compact.
-  // A short message at the bottom of the screen that fades by itself.
+  // A short message at the bottom of the screen that fades by itself,
+  // optionally with buttons: [{ label, run }].
   var toastTimer = null;
-  function showToast(text) {
-    var el = document.getElementById('toast');
-    el.textContent = text;
-    el.hidden = false;
+  function hideToast() {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.hidden = true; }, 3000);
+    document.getElementById('toast').hidden = true;
+  }
+  function showToast(text, actions) {
+    var el = document.getElementById('toast');
+    hideToast();
+    el.textContent = '';
+    var label = document.createElement('span');
+    label.textContent = text;
+    el.appendChild(label);
+    (actions || []).forEach(function (action) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = action.label;
+      btn.addEventListener('click', function () {
+        hideToast();
+        action.run();
+      });
+      el.appendChild(btn);
+    });
+    el.hidden = false;
+    toastTimer = setTimeout(hideToast, actions ? 7000 : 3000);
   }
 
-  // From an item's menu: onto the household's shopping list (list.html),
-  // under its barcode too, so scanning it in the store ticks it off.
+  // Onto the household's shopping list (list.html), under its barcode too,
+  // so scanning it in the store ticks it off.
   function addToShoppingList(item) {
     apiFetch('/trips/list/entries', {
       method: 'POST',
@@ -1006,100 +1033,310 @@
     }).catch(function (err) { alert(err.message); });
   }
 
-  function buildOverflowMenu(item, row) {
-    var menu = document.createElement('div');
-    menu.className = 'overflow-menu';
+  // --- The panel that rises from the bottom ----------------------------
+  // For the Sheet way of working, and every question a row asks.
+  function closePanel() {
+    document.getElementById('actPanel').hidden = true;
+    document.getElementById('actScrim').hidden = true;
+  }
+  function openPanel(title, build) {
+    var panel = document.getElementById('actPanel');
+    panel.textContent = '';
+    var heading = document.createElement('h2');
+    heading.textContent = title;
+    panel.appendChild(heading);
+    build(panel);
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'panel-btn';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', closePanel);
+    panel.appendChild(cancel);
+    panel.hidden = false;
+    document.getElementById('actScrim').hidden = false;
+  }
+  document.getElementById('actScrim').addEventListener('click', closePanel);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closePanel();
+  });
 
-    function addAction(label, handler) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = label;
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        closeOverflowMenus();
-        handler();
-      });
-      menu.appendChild(btn);
-    }
-
-    if (item.status === 'active') {
-      addAction('Throw out', function () {
-        var body = promptQuantity(item, 'thrown out');
-        if (body === null) return;
-        apiFetch('/items/' + item.id + '/throw-out', { method: 'POST', body: JSON.stringify(body) })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
-      });
-      addAction('Consumed', function () {
-        var body = promptQuantity(item, 'consumed');
-        if (body === null) return;
-        apiFetch('/items/' + item.id + '/consume', { method: 'POST', body: JSON.stringify(body) })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
-      });
-    }
-    if (item.prev_status) {
-      addAction('Undo', function () {
-        apiFetch('/items/' + item.id + '/undo', { method: 'POST' })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
-      });
-    }
-    addAction('Edit', function () {
-      startEdit(item);
-    });
-    if (item.tracking_mode === 'fill_level') {
-      addAction('Track by count', function () {
-        apiFetch('/items/' + item.id, { method: 'PATCH', body: JSON.stringify({ tracking_mode: 'count' }) })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
-      });
-    } else {
-      addAction('Track by fill level', function () {
-        var question = item.quantity > 1
-          ? 'Roughly how full is the open "' + item.name + '" right now? The other ' + (item.quantity - 1) + ' count as full. (0-100%)'
-          : 'Roughly how full is "' + item.name + '" right now? (0-100%)';
-        var input = window.prompt(question, '100');
-        if (input === null) return;
-        var pct = parseFloat(input);
-        if (!(pct >= 0 && pct <= 100)) {
-          alert('Enter a number between 0 and 100.');
-          return;
-        }
-        apiFetch('/items/' + item.id, {
-          method: 'PATCH',
-          body: JSON.stringify({ tracking_mode: 'fill_level', fill_percent: pct }),
-        })
-          .then(refresh)
-          .catch(function (err) { alert(err.message); });
-      });
-    }
-    addAction('Buy again', function () { fillFormFromItem(item); });
-    addAction('Add to shopping list', function () { addToShoppingList(item); });
-    addAction('Delete', function () {
-      if (confirm('Delete "' + item.name + '"?')) {
-        apiFetch('/items/' + item.id, { method: 'DELETE' }).then(refresh);
-      }
-    });
-
-    row.appendChild(menu);
-    placeOverflowMenu(menu, row);
-    return menu;
+  function actionButton(icon, label, kind, run) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'act-btn ' + kind;
+    var mark = document.createElement('span');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = icon;
+    btn.appendChild(mark);
+    btn.appendChild(document.createTextNode(label));
+    btn.addEventListener('click', run);
+    return btn;
   }
 
-  // Menus open downward by default, but near the bottom of the list that
-  // runs them under the fixed quick-add bar (which sits above them) or off
-  // the screen, leaving the last few actions untappable. Flip upward
-  // whenever there's more room above the row than below it.
-  function placeOverflowMenu(menu, row) {
-    var bar = document.querySelector('.bottombar');
-    var limit = window.innerHeight;
-    if (bar && getComputedStyle(bar).position === 'fixed') limit = bar.getBoundingClientRect().top;
-    var rowRect = row.getBoundingClientRect();
-    var menuHeight = menu.getBoundingClientRect().height;
-    var spaceBelow = limit - rowRect.bottom;
-    var spaceAbove = rowRect.top;
-    if (menuHeight + 8 > spaceBelow && spaceAbove > spaceBelow) menu.classList.add('open-up');
+  // A labelled number box with a confirm button; Enter confirms. `check`
+  // returns the number to use, or null if what's typed won't do.
+  function numberForm(labelText, value, max, buttonText, kind, check, run) {
+    var form = document.createElement('form');
+    form.noValidate = true;
+    var label = document.createElement('label');
+    label.className = 'panel-field';
+    label.textContent = labelText;
+    var input = document.createElement('input');
+    input.type = 'number';
+    input.inputMode = 'decimal';
+    input.min = '0';
+    input.max = String(max);
+    input.step = 'any';
+    input.value = String(value);
+    label.appendChild(input);
+    var go = document.createElement('button');
+    go.type = 'submit';
+    go.className = 'panel-btn ' + kind;
+    go.textContent = buttonText(input.value);
+    input.addEventListener('input', function () { go.textContent = buttonText(input.value); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = check(parseFloat(input.value));
+      if (n === null) {
+        input.focus();
+        return;
+      }
+      closePanel();
+      run(n);
+    });
+    form.appendChild(label);
+    form.appendChild(go);
+    return form;
+  }
+
+  // --- Consumed, Throw out, Undo ---------------------------------------
+  function undoItem(item) {
+    apiFetch('/items/' + item.id + '/undo', { method: 'POST' })
+      .then(refresh)
+      .catch(function (err) { alert(err.message); });
+  }
+
+  // verb is 'consume' or 'throw-out'. Offers Undo afterwards, and the
+  // shopping list if that was the last of it. `quiet` (the - button and
+  // quick set) only says anything when the item is used up.
+  function reduceItem(item, verb, body, quiet) {
+    apiFetch('/items/' + item.id + '/' + verb, { method: 'POST', body: JSON.stringify(body) })
+      .then(function (after) {
+        refresh();
+        var gone = after.status !== 'active';
+        if (quiet && !gone) return;
+        var amount = item.quantity > 1 ? (body.quantity || item.quantity) + ' × ' : '';
+        var actions = [{ label: 'Undo', run: function () { undoItem(item); } }];
+        if (gone) actions.push({ label: 'Add to list', run: function () { addToShoppingList(item); } });
+        showToast((verb === 'consume' ? 'Consumed ' : 'Threw out ') + amount + item.name, actions);
+      })
+      .catch(function (err) { alert(err.message); });
+  }
+
+  // With more than one on hand, ask how many first.
+  function finishItem(item, verb) {
+    hideToast();
+    if (!(item.quantity > 1)) {
+      reduceItem(item, verb, {});
+      return;
+    }
+    var word = verb === 'consume' ? 'Consume' : 'Throw out';
+    openPanel(word + ' how many "' + item.name + '"?', function (panel) {
+      panel.appendChild(numberForm(
+        (item.unit ? item.unit + ' ' : '') + '(' + item.quantity + ' on hand)',
+        item.quantity, item.quantity,
+        function (typed) { return word + ' ' + typed; },
+        verb === 'consume' ? 'go' : 'bad',
+        function (n) { return n > 0 ? Math.min(n, item.quantity) : null; },
+        function (n) { reduceItem(item, verb, { quantity: n }); }
+      ));
+    });
+  }
+
+  // --- Count or fill level ---------------------------------------------
+  function patchTracking(item, body) {
+    return apiFetch('/items/' + item.id, { method: 'PATCH', body: JSON.stringify(body) })
+      .then(refresh)
+      .catch(function (err) { alert(err.message); });
+  }
+
+  function toggleTracking(item) {
+    hideToast();
+    if (item.tracking_mode === 'fill_level') {
+      patchTracking(item, { tracking_mode: 'count' }).then(function () {
+        showToast(item.name + ' now tracked by count', [{ label: 'Undo', run: function () {
+          patchTracking(item, { tracking_mode: 'fill_level', fill_percent: item.fill_percent });
+        } }]);
+      });
+      return;
+    }
+    function toFill(pct) {
+      patchTracking(item, { tracking_mode: 'fill_level', fill_percent: pct }).then(function () {
+        showToast(item.name + ' now tracked by fill level', [{ label: 'Undo', run: function () {
+          patchTracking(item, { tracking_mode: 'count', fill_percent: item.fill_percent });
+        } }]);
+      });
+    }
+    var others = item.quantity > 1 ? ' The other ' + (item.quantity - 1) + ' count as full.' : '';
+    openPanel('How full is the open "' + item.name + '"?', function (panel) {
+      var grid = document.createElement('div');
+      grid.className = 'act-grid four';
+      [100, 75, 50, 25].forEach(function (pct) {
+        grid.appendChild(actionButton('', pct + '%', '', function () {
+          closePanel();
+          toFill(pct);
+        }));
+      });
+      panel.appendChild(grid);
+      panel.appendChild(numberForm(
+        'Or type it (0-100%).' + others, 100, 100,
+        function (typed) { return 'Set ' + typed + '%'; }, 'go',
+        function (n) { return n >= 0 && n <= 100 ? n : null; },
+        toFill
+      ));
+    });
+  }
+
+  // --- A row's actions -------------------------------------------------
+  // "Buy" covers both: need it (shopping list) or got it (log a purchase).
+  function buy(item) {
+    openPanel('Buy "' + item.name + '"', function (panel) {
+      var grid = document.createElement('div');
+      grid.className = 'act-grid';
+      grid.appendChild(actionButton('🛒', 'Need it: add to list', '', function () {
+        closePanel();
+        addToShoppingList(item);
+      }));
+      grid.appendChild(actionButton('🧾', 'Got it: log purchase', 'go', function () {
+        closePanel();
+        fillFormFromItem(item);
+      }));
+      panel.appendChild(grid);
+    });
+  }
+
+  // What can be done with this row, in order. `side` is where a swipe
+  // uncovers it: left (swiping right) or right (swiping left).
+  function rowActions(item) {
+    var list = [];
+    var active = item.status === 'active';
+    if (active) {
+      list.push({ icon: '✓', label: 'Consumed', kind: 'go', side: 'left', run: function () { finishItem(item, 'consume'); } });
+      list.push({ icon: '🗑', label: 'Throw out', kind: 'bad', side: 'left', run: function () { finishItem(item, 'throw-out'); } });
+    }
+    if (item.prev_status) {
+      // On a row that's still active, Undo is only in the full set of
+      // actions; on a used-up one it's what a right swipe is for.
+      list.push({ icon: '↺', label: 'Undo', kind: '', side: active ? null : 'left', run: function () { hideToast(); undoItem(item); } });
+    }
+    list.push({ icon: '🛒', label: 'Buy', kind: 'buy', side: 'right', run: function () { buy(item); } });
+    list.push({ icon: '✎', label: 'Edit', kind: 'edit', side: 'right', run: function () { startEdit(item); } });
+    return list;
+  }
+
+  // The row whose buttons are open underneath (Tap, and the arrow in
+  // Swipe). Kept across re-renders.
+  var openRowId = null;
+
+  function buttonsFor(item, before) {
+    return rowActions(item).map(function (action) {
+      return actionButton(action.icon, action.label, action.kind, function () {
+        before();
+        action.run();
+      });
+    });
+  }
+
+  function closeTray() {
+    openRowId = null;
+    document.querySelectorAll('.row-tray').forEach(function (tray) { tray.remove(); });
+    document.querySelectorAll('.row-wrap.open').forEach(function (wrap) {
+      wrap.classList.remove('open');
+      var more = wrap.querySelector('.more-btn');
+      more.textContent = '⌄';
+      more.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function openTray(item, wrap) {
+    closeTray();
+    openRowId = item.id;
+    wrap.classList.add('open');
+    var more = wrap.querySelector('.more-btn');
+    more.textContent = '⌃';
+    more.setAttribute('aria-expanded', 'true');
+    var tray = document.createElement('div');
+    tray.className = 'row-tray';
+    buttonsFor(item, closeTray).forEach(function (btn) { tray.appendChild(btn); });
+    wrap.appendChild(tray);
+  }
+
+  function openRow(item, wrap) {
+    if (rowMode === 'sheet') {
+      openPanel(item.name, function (panel) {
+        var grid = document.createElement('div');
+        grid.className = 'act-grid';
+        buttonsFor(item, closePanel).forEach(function (btn) { grid.appendChild(btn); });
+        panel.appendChild(grid);
+      });
+    } else if (openRowId === item.id) {
+      closeTray();
+    } else {
+      openTray(item, wrap);
+    }
+  }
+
+  // Wraps a built row in what the chosen way of working needs.
+  function wrapRow(item, row) {
+    var wrap = document.createElement('div');
+    wrap.className = 'row-wrap';
+    var face = document.createElement('div');
+    face.className = 'row-face';
+
+    var more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'more-btn';
+    more.textContent = rowMode === 'sheet' ? '›' : '⌄';
+    more.setAttribute('aria-label', 'Actions for ' + item.name);
+    if (rowMode !== 'sheet') more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openRow(item, wrap);
+    });
+    row.appendChild(more);
+
+    if (rowMode === 'swipe') {
+      var under = document.createElement('div');
+      under.className = 'row-under';
+      under.hidden = true;
+      var sides = { left: document.createElement('div'), right: document.createElement('div') };
+      sides.left.className = 'row-under-left';
+      sides.right.className = 'row-under-right';
+      rowActions(item).forEach(function (action) {
+        if (!action.side) return;
+        sides[action.side].appendChild(actionButton(action.icon, action.label, action.kind, function () {
+          row.style.transform = '';
+          under.hidden = true;
+          action.run();
+        }));
+      });
+      under.appendChild(sides.left);
+      under.appendChild(sides.right);
+      face.appendChild(under);
+      row.classList.add('swipes');
+      RowActions.swipeable(row, under);
+    } else {
+      row.classList.add('taps');
+      row.addEventListener('click', function (e) {
+        if (e.target.closest('button, input, .stepper-wrap')) return;
+        openRow(item, wrap);
+      });
+    }
+
+    face.appendChild(row);
+    wrap.appendChild(face);
+    if (rowMode !== 'sheet' && openRowId === item.id) openTray(item, wrap);
+    return wrap;
   }
 
   // Renders the relative-days expiry text used in a row's meta line, for
@@ -1158,23 +1395,7 @@
     row.appendChild(main);
     row.appendChild(buildStepper(item));
 
-    var overflowBtn = document.createElement('button');
-    overflowBtn.type = 'button';
-    overflowBtn.className = 'overflow-btn';
-    overflowBtn.textContent = '⋯';
-    overflowBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var existing = row.querySelector('.overflow-menu');
-      if (existing) {
-        existing.remove();
-        return;
-      }
-      closeOverflowMenus();
-      buildOverflowMenu(item, row);
-    });
-    row.appendChild(overflowBtn);
-
-    return row;
+    return wrapRow(item, row);
   }
 
   // Persists which location groups are collapsed across re-renders (every
@@ -2544,6 +2765,20 @@
   function setDefaultPurchaseDate() {
     document.getElementById('f-purchase').value = new Date().toISOString().slice(0, 10);
   }
+
+  document.getElementById('deleteItemBtn').addEventListener('click', function () {
+    var id = editingItemId;
+    var name = document.getElementById('f-name').value.trim();
+    if (!id || !confirm('Delete "' + name + '"? If the food was used or wasted, use Consumed or Throw out instead, so it shows in your history.')) return;
+    var backToTrip = editFromTrip;
+    apiFetch('/items/' + id, { method: 'DELETE' }).then(function () {
+      resetItemForm();
+      if (backToTrip) showTripView();
+      else closeSheet();
+      refresh();
+      showToast('Deleted "' + name + '".');
+    }).catch(function (err) { alert(err.message); });
+  });
 
   setDefaultPurchaseDate();
   loadWhoAmI();

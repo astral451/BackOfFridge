@@ -8,6 +8,15 @@ const router = express.Router();
 
 const MIN_PASSWORD_LENGTH = 6;
 
+// The ways of opening a row's actions on the main list (public/row-actions.js).
+const ROW_ACTIONS = ['tap', 'swipe', 'sheet'];
+const DEFAULT_ROW_ACTIONS = 'swipe';
+
+function rowActionsOf(userId) {
+  const user = db.prepare('SELECT row_actions FROM users WHERE id = ?').get(userId);
+  return user && ROW_ACTIONS.includes(user.row_actions) ? user.row_actions : DEFAULT_ROW_ACTIONS;
+}
+
 // What the front end needs to know about the logged-in user to decide where
 // to send them: the inventory, the "waiting for approval" page, or the admin
 // page.
@@ -18,6 +27,7 @@ function describeUser(session) {
     status: session.status,
     isAdmin: session.isAdmin,
     household: household ? { id: household.id, name: household.name } : null,
+    rowActions: rowActionsOf(session.userId),
   };
 }
 
@@ -145,6 +155,18 @@ router.post('/change-password', (req, res) => {
 router.get('/me', (req, res) => {
   const session = auth.verifySessionToken(auth.getSessionTokenFromReq(req));
   if (!session) return res.status(401).json({ error: 'not logged in' });
+  res.json(describeUser(session));
+});
+
+// PATCH /api/auth/preferences - body: { rowActions }. The logged-in user's
+// own settings; they follow the account to any device.
+router.patch('/preferences', (req, res) => {
+  const session = auth.verifySessionToken(auth.getSessionTokenFromReq(req));
+  if (!session) return res.status(401).json({ error: 'not logged in' });
+  if (!ROW_ACTIONS.includes(req.body.rowActions)) {
+    return res.status(400).json({ error: `rowActions must be one of ${ROW_ACTIONS.join(', ')}` });
+  }
+  db.prepare('UPDATE users SET row_actions = ? WHERE id = ?').run(req.body.rowActions, session.userId);
   res.json(describeUser(session));
 });
 

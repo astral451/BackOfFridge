@@ -49,9 +49,17 @@ The camera button next to + reads a barcode and fills in what the app knows.
 
 - The **−** and **+** buttons on a row change the count by one. − records one
   as used up. For items tracked by fill level, they change it by 10%.
-- The **⋯** button holds everything else: **Throw out**, **Consumed**,
-  **Undo**, **Edit**, **Track by fill level** (or by count), **Buy again** and
-  **Delete**. (Topic page to come.)
+- The **%** button between them switches the item to fill level, and **#**
+  switches it back to a count.
+- Everything else (**Consumed**, **Throw out**, **Buy**, **Edit**) is reached
+  in the way you pick under **Settings → Item actions**:
+  - **Swipe** (the default): swipe a row right for Consumed and Throw out, left
+    for Buy and Edit, or tap the arrow at the end of the row for all of them.
+  - **Tap**: tap a row and the buttons open under it.
+  - **Sheet**: tap a row and the buttons rise from the bottom.
+- **Buy** asks whether you need it (adds it to the shopping list) or got it
+  (starts a new purchase, filled in).
+- **Delete** is at the bottom of the Edit card, for entries added by mistake.
 
 ## Good to know
 
@@ -59,8 +67,9 @@ The camera button next to + reads a barcode and fills in what the app knows.
   recorded differently, so the history shows what was wasted.
 - With more than one on hand, Throw out and Consumed ask how many. Enter a
   smaller number to use just part.
-- **Undo** appears in the ⋯ menu after a change and reverses the most recent
-  one on that item. It goes back one step.
+- **Undo** is offered in the message after Consumed or Throw out, and afterwards
+  among the item's actions. It reverses the most recent one on that item, one
+  step back.
 - The items you see are your household's. Everyone in the household sees and
   edits the same list.
 
